@@ -189,7 +189,7 @@ def repair_ocr_fuel_line(doc: Doc, l: str) -> Tetel | None:
         return None
     rest = l[pm.end():]
     kind = product_kind(rest)
-    toks = [t for t in re.findall(r"\d[\d.,\s]*\d|\d", rest)]
+    toks = re.findall(r"\d[\d.,]*\d|\d", rest)
     groups = [_digits(t) for t in toks if _digits(t)]
     if len(groups) < 3:
         return None

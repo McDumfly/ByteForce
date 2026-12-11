@@ -534,7 +534,7 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
         else:
             V[qid] = num(a) if a is not None else None
         if a is not None:
-            ctx.s(qid, "tulajdonosi válasz", f"„{q}” → {('igen' if V[qid] else 'nem') if tip == 'igen_nem' else a}")
+            ctx.s(qid, "tulajdonosi válasz", f"{q} → {('igen' if V[qid] else 'nem') if tip == 'igen_nem' else a}")
         ctx.keplet[qid] = "a cégvezető válasza a hiánypótló kérdésre"
 
     # ---- kézi felülbírálások

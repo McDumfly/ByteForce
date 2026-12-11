@@ -4,3 +4,7 @@ __pycache__/
 munka/
 .env
 *.pyc
+kimenet_0*.json
+kimenet_0*.csv
+reszletes_0*.json
+valaszok_04.json
