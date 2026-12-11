@@ -601,8 +601,8 @@ function rajzExtrak() {
           <label class="sr-only" for="x-nav-tol">Ettől</label><input id="x-nav-tol" class="mezo" type="date" value="2025-01-01">
           <label class="sr-only" for="x-nav-ig">Eddig</label><input id="x-nav-ig" class="mezo" type="date" value="2025-12-31"></div>
         <details id="x-nav-belepes" style="margin-top:10px"${A.navSzerver ? "" : " open"}><summary>Technikai felhasználó${A.navSzerver ? " (a szerveren beállítva)" : ""}</summary>
-          <div class="cel-urlap nav-belepes"><input id="x-nav-login" class="mezo" placeholder="Login" autocomplete="off"><input id="x-nav-jelszo" class="mezo" type="password" placeholder="Jelszó" autocomplete="new-password"><input id="x-nav-kulcs" class="mezo" type="password" placeholder="XML aláírókulcs" autocomplete="off"><input id="x-nav-adoszam" class="mezo" placeholder="Adószám (8 jegy)" inputmode="numeric"><select id="x-nav-env" class="mezo"><option value="prod">Éles NAV</option><option value="test">NAV teszt</option></select></div></details>
-        <div class="gombsor"><button type="button" class="gomb gomb-kicsi" id="x-nav-lekeres">Lekérés a NAV-ból</button></div></div></section>`;
+          <div class="cel-urlap nav-belepes"><input id="x-nav-login" class="mezo" placeholder="Login" autocomplete="off"><input id="x-nav-jelszo" class="mezo" type="password" placeholder="Jelszó" autocomplete="new-password"><input id="x-nav-kulcs" class="mezo" type="password" placeholder="XML aláírókulcs" autocomplete="off"><input id="x-nav-adoszam" class="mezo" placeholder="Adószám (8 jegy)" inputmode="numeric"><select id="x-nav-env" class="mezo"><option value="prod">Éles NAV</option><option value="test">NAV teszt</option><option value="mock">Demó NAV (fiktív számlák)</option></select></div></details>
+        <div class="gombsor"><button type="button" class="gomb gomb-kicsi" id="x-nav-lekeres">Lekérés a NAV-ból</button><button type="button" class="szoveg-gomb" id="x-nav-demo">Kipróbálás demó NAV-fiókkal</button></div></div></section>`;
   $$("[data-jav]").forEach((b) => b.addEventListener("click", () => javaslatLap(js[Number(b.dataset.jav)])));
   const f1 = $("#x-elozo"); f1.addEventListener("change", () => f1.files[0] && extraForm("/api/elozo_ev", { file: f1.files[0] }, "Beolvasás", "Betöltve."));
   $("#x-demo").addEventListener("click", () => extraForm("/api/elozo_ev", { demo: "1" }, "Betöltés", "Betöltve a kitalált tavalyi év."));
@@ -619,6 +619,7 @@ function rajzExtrak() {
     if (login) Object.assign(m, { login, password: $("#x-nav-jelszo").value, sign_key: $("#x-nav-kulcs").value, tax_number: $("#x-nav-adoszam").value, env: $("#x-nav-env").value });
     extraForm("/api/nav/lekeres", m, "Számlák lekérése a NAV-ból", "NAV-számlák beolvasva.");
   });
+  $("#x-nav-demo").addEventListener("click", () => extraForm("/api/nav/lekeres", { tol: $("#x-nav-tol").value, ig: $("#x-nav-ig").value, irany: "INBOUND,OUTBOUND", env: "mock" }, "Számlák lekérése a demó NAV-ból", "Demó NAV-számlák beolvasva."));
 }
 function javaslatLap(j) {
   $("#reszlet-felcim").textContent = "Javaslat";

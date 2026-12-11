@@ -231,7 +231,10 @@ async def nav_lekeres(sid: str = Form(...), tol: str = Form(...), ig: str = Form
 
     from esg import nav, nav_api
     try:
-        if login:
+        if (env or "") == "mock" and not login:
+            from esg import nav_mock
+            fiok = nav_api.NavFiok(**nav_mock.DEMO_FIOK, env="mock")
+        elif login:
             fiok = nav_api.NavFiok(login=login, password=password or "", sign_key=sign_key or "",
                                    tax_number=tax_number or "", env=env or "test")
         else:

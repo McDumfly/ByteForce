@@ -21,6 +21,7 @@ import hashlib
 import os
 import re
 import secrets
+import time
 import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -31,7 +32,9 @@ from xml.sax.saxutils import escape
 HOSTOK = {
     "test": "https://api-test.onlineszamla.nav.gov.hu/invoiceService/v3",
     "prod": "https://api.onlineszamla.nav.gov.hu/invoiceService/v3",
+    "mock": "",  # helyi álszerver (esg.nav_mock); NAV_MOCK_URL-lel HTTP-n is
 }
+KESLELTETES = {"test": 1.0, "prod": 1.0, "mock": 0.0}  # a NAV kb. 1 kérés/mp/IP felett lassít
 API_NS = "http://schemas.nav.gov.hu/OSA/3.0/api"
 COMMON_NS = "http://schemas.nav.gov.hu/NTCA/1.0/common"
 MAX_NAP = 35  # a queryInvoiceDigest egy kérésben legfeljebb 35 napot fogad el
@@ -68,7 +71,7 @@ class NavFiok:
         self.tax_number = re.sub(r"\D", "", self.tax_number or "")[:8]
         self.env = (self.env or "test").strip().lower()
         if self.env not in HOSTOK:
-            raise ValueError("NAV_ENV csak 'test' vagy 'prod' lehet.")
+            raise ValueError("NAV_ENV csak 'test', 'prod' vagy 'mock' lehet.")
         hiany = [n for n in ("login", "password", "sign_key") if not (getattr(self, n) or "").strip()]
         if hiany or len(self.tax_number) != 8:
             raise ValueError("Hiányos NAV-belépési adatok (login, jelszó, aláírókulcs, 8 jegyű adószám).")
@@ -138,9 +141,26 @@ def _local(tag) -> str:
     return tag.rsplit("}", 1)[-1] if isinstance(tag, str) else ""
 
 
+_utolso_keres = 0.0
+
+
+def _var(fiok: NavFiok) -> None:
+    global _utolso_keres
+    kell = KESLELTETES.get(fiok.env, 0.0) - (time.monotonic() - _utolso_keres)
+    if kell > 0:
+        time.sleep(kell)
+    _utolso_keres = time.monotonic()
+
+
 def _keres(fiok: NavFiok, muvelet: str, torzs: str, idokorlat: float = 30) -> ET.Element:
-    url = f"{HOSTOK[fiok.env]}/{muvelet}"
-    req = urllib.request.Request(url, keres_xml(muvelet, fiok, torzs),
+    body = keres_xml(muvelet, fiok, torzs)
+    alap = HOSTOK[fiok.env] or os.environ.get("NAV_MOCK_URL", "").rstrip("/")
+    if fiok.env == "mock" and not alap:
+        from esg import nav_mock
+        _, adat = nav_mock.kezel(muvelet, body)
+        return _ertelmez(adat)
+    _var(fiok)
+    req = urllib.request.Request(f"{alap}/{muvelet}", body,
                                  {"Content-Type": "application/xml", "Accept": "application/xml"})
     try:
         with urllib.request.urlopen(req, timeout=idokorlat) as r:
@@ -151,6 +171,10 @@ def _keres(fiok: NavFiok, muvelet: str, torzs: str, idokorlat: float = 30) -> ET
             raise NavHiba(f"A NAV HTTP {e.code} hibát adott.") from e
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise NavHiba(f"A NAV-szerver nem érhető el: {e}") from e
+    return _ertelmez(adat)
+
+
+def _ertelmez(adat: bytes) -> ET.Element:
     try:
         root = ET.fromstring(adat)
     except ET.ParseError as e:
@@ -200,6 +224,7 @@ def szamla_kivonatok(fiok: NavFiok, irany: str, tol: dt.date, ig: dt.date, max_o
     if irany not in ("INBOUND", "OUTBOUND"):
         raise ValueError("irany: INBOUND vagy OUTBOUND")
     out: list[dict] = []
+    latott: set[tuple] = set()
     for a, b in _szakaszok(tol, ig):
         oldal, osszes = 1, 1
         while oldal <= osszes and oldal <= max_oldal:
@@ -212,7 +237,11 @@ def szamla_kivonatok(fiok: NavFiok, irany: str, tol: dt.date, ig: dt.date, max_o
             root = _keres(fiok, "queryInvoiceDigest", torzs)
             osszes = int(root.findtext(".//availablePage") or 0)
             for d in root.iter("invoiceDigest"):
-                out.append({c.tag: (c.text or "").strip() for c in d})
+                rec = {c.tag: (c.text or "").strip() for c in d}
+                kulcs = (rec.get("invoiceNumber"), rec.get("supplierTaxNumber"), rec.get("batchIndex"))
+                if kulcs not in latott:  # a NAV ugyanazt a számlát többször is listázhatja
+                    latott.add(kulcs)
+                    out.append(rec)
             oldal += 1
     return out
 
@@ -252,10 +281,15 @@ def letoltes(fiok: NavFiok, tol: dt.date, ig: dt.date, iranyok: tuple[str, ...] 
     for irany in iranyok:
         kiv = szamla_kivonatok(fiok, irany, tol, ig)
         osszeg["iranyok"][irany] = len(kiv)
+        # sztornó: maga a sztornószámla és az általa érvénytelenített eredeti számla is kimarad
+        storno = {(d.get("originalInvoiceNumber"), d.get("supplierTaxNumber")) for d in kiv
+                  if d.get("invoiceOperation") == "STORNO"}
         for d in kiv:
             if osszeg["letoltve"] >= max_szamla:
+                osszeg["hibak"].append(f"Csak az első {max_szamla} számlát kértük le.")
                 break
-            if d.get("invoiceOperation") == "STORNO":
+            if d.get("invoiceOperation") == "STORNO" or (d.get("invoiceNumber"), d.get("supplierTaxNumber")) in storno:
+                osszeg["kihagyott_storno"] = osszeg.get("kihagyott_storno", 0) + 1
                 continue
             try:
                 xml = szamla_adat(fiok, d.get("invoiceNumber", ""), irany, d.get("supplierTaxNumber"),

@@ -118,6 +118,7 @@ class AlNav:
 def alnav(monkeypatch):
     s = AlNav()
     monkeypatch.setattr(nav_api.urllib.request, "urlopen", s)
+    monkeypatch.setitem(nav_api.KESLELTETES, "test", 0.0)
     return s
 
 
