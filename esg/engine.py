@@ -73,6 +73,8 @@ class Ctx:
         self.megj: dict[str, str] = {}
         self.kerdesek: list[dict] = []
         self.warn: dict[str, str] = {}
+        # vezetői elemzéshez (app/elemzes.py): havi sorozatok, flotta – a pontozott mezőket nem érinti
+        self.elemzes: dict = {"havi": {}, "flotta": [], "jarmuvek": {}}
 
     def a(self, kod: str, doc: str = ""):
         if doc not in self.anom[kod]:
@@ -208,6 +210,31 @@ def utility(docs: list[Doc], tip: str, ctx: Ctx, field: str, answers: dict, egys
     return total, series
 
 
+def _havi(series: list[dict], osszes: float) -> list[dict]:
+    """Közmű-sorozat 12 hónapra bontva (napok arányában); a pótolt/megadott rész a számla nélküli hónapokra jut."""
+    ho = [0.0] * 12
+    van = [False] * 12
+    for s in series:
+        t = s["t"]
+        if not (t.kezdet and t.veg):
+            continue
+        k, v = max(t.kezdet, EV_ELEJE), min(t.veg, date(TARGYEV, 12, 31))
+        napok = (t.veg - t.kezdet).days + 1
+        if v < k or napok <= 0:
+            continue
+        nap = k
+        while nap <= v:
+            ho[nap.month - 1] += s["q"] / napok
+            van[nap.month - 1] = True
+            nap += timedelta(days=1)
+    maradek = osszes - sum(ho)
+    ures = [i for i in range(12) if not van[i]]
+    if ures and maradek > 0:
+        for i in ures:
+            ho[i] = maradek / len(ures)
+    return [{"ho": i + 1, "ertek": round(ho[i], 3), "potolt": not van[i]} for i in range(12)]
+
+
 def _fill_missing(final: list[Tetel], missing: list[int], ctx: Ctx, field: str, tip: str, egyseg_out: str):
     """Hiányzó hónap pótlása a szomszédos számlák mérőállásaiból (modszertan.md)."""
     added = 0.0
@@ -299,6 +326,10 @@ def fuel(docs: list[Doc], ctx: Ctx, fleet_plates: set[str], use_llm: bool) -> di
             tot[t.tipus] += t.mennyiseg
             if t.kezdet:
                 monthly[(t.tipus, t.kezdet.month)] += t.mennyiseg
+            j = ctx.elemzes["jarmuvek"].setdefault(t.rendszam or "?", {"liter": 0.0, "ft": 0.0, "tankolas": 0, "tipus": t.tipus})
+            j["liter"] += t.mennyiseg
+            j["ft"] += t.extra.get("osszeg") or 0.0
+            j["tankolas"] += 1
         for t in items:
             pass
         # forrás: dokumentumonként összesítve
@@ -408,6 +439,12 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
                     p = col(row, "rendsz")
                     if p:
                         fleet.add(str(p).strip())
+                        ctx.elemzes["flotta"].append({
+                            "rendszam": str(p).strip(), "tipus": str(col(row, "típus", "tipus") or ""),
+                            "uzemanyag": str(col(row, "üzemanyag", "uzemanyag") or ""),
+                            "tulajdon": str(col(row, "tulajdon") or ""),
+                            "gyartasi_ev": int(num(col(row, "gyártási", "gyartasi", "évjárat")) or 0) or None,
+                            "dokumentum": d.rel})
                     st = " ".join(str(v) for v in row.values() if v is not None)
                     if re.search(r"eladva|eladás|selejt|megszűn|forgalomból|új beszerzés|beszerezve 2025|2025-\d\d-\d\d", st, re.I) and col(row, "eladva", "kivon", "megszun", "eladas", "megjegyz"):
                         ctx.a("FLOTTA_VALTOZAS", f"{d.rel}: {p}")
@@ -418,6 +455,9 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
     dh, dh_ser = utility(docs, "tavho", ctx, "E04", answers)
     water, _ = utility(docs, "viz", ctx, "V01", answers, egyseg_out="m³")
     zold_kwh = sum(s["v"] for s in el_ser if s["t"].zold)
+    for nev, xs, osszes in (("villamos_kwh", el_ser, el), ("foldgaz_kwh", gas_ser, gas), ("tavho_kwh", dh_ser, dh)):
+        if osszes:
+            ctx.elemzes["havi"][nev] = _havi(xs, osszes)
 
     # ---- napelem
     solar_self = 0.0

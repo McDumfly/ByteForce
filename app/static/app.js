@@ -199,9 +199,51 @@ function valaszHibakFrissit() {
   hely.textContent = db ? `${db} válasz javítandó – a megjelölt mezőket javítsa, utána továbbléphet.` : "";
 }
 
+// ---------------------------------------------------------------- fő tevékenység (TEÁOR)
+// A cégvezető itt ellenőrzi/adja meg a TEÁOR-kódot; ebből készül az ágazati besorolás és minden ágazatra szabott tartalom.
+function teaorUrlapHtml(cel) {
+  const a = A.eredmeny && A.eredmeny.agazat;
+  const ertek = a ? a.teaor_szoveg : "";
+  const peldak = ((A.meta && A.meta.teaor_peldak) || []).map((p) => `<option value="${esc(p.kod)} – ${esc(p.nev)}"></option>`).join("");
+  const allapot = a
+    ? `<p class="text-sm mt-2">→ Besorolás: <b>${esc(a.profil_nev)}</b> (${esc(a.ag)} ág: ${esc(a.ag_nev)})${a.forras === "kezi" ? ` · <span class="text-indigo-700">a felületen megadva</span>` : " · a cégadatokból"}</p>`
+    : `<p class="text-sm mt-2 text-amber-800 font-semibold">Nincs megadva – enélkül nem tudunk ágazatra szabott tanácsokat adni.</p>`;
+  return `<div class="p-5 bg-indigo-50 rounded-2xl border-2 border-indigo-200">
+    <label for="teaor-${cel}" class="text-lg font-semibold block">A cég fő tevékenysége (TEÁOR-kód)</label>
+    <p class="text-sm text-slate-600">Ebből soroljuk be a céget ágazatba, és ehhez igazítjuk a teendőket, a vevői kérdéseket és az ágazati összevetést.</p>
+    <div class="flex flex-wrap items-center gap-3 mt-3">
+      <input id="teaor-${cel}" list="teaor-lista-${cel}" value="${esc(ertek)}" placeholder="pl. 1071 – Kenyér; friss pékáru gyártása"
+        class="text-lg flex-1 min-w-[16rem] border-2 border-slate-300 rounded-xl px-3 py-2" autocomplete="off">
+      <datalist id="teaor-lista-${cel}">${peldak}</datalist>
+      <button type="button" class="gomb gomb-fo" data-teaor-ment="${cel}">Mentés</button>
+      ${a && a.forras === "kezi" ? `<button type="button" class="gomb" data-teaor-vissza="${cel}">Vissza a cégadatokra</button>` : ""}
+    </div>
+    <p id="teaor-hiba-${cel}" class="valasz-hiba hidden"></p>
+    ${allapot}</div>`;
+}
+function teaorUrlapBekot(gyoker, ujrarajzol) {
+  const ment = async (cel, szoveg) => {
+    try {
+      tolt(true, "Ágazati besorolás frissítése…");
+      A.eredmeny = await postJson("/api/teaor", { sid: A.sid, teaor: szoveg });
+      frissit(); ujrarajzol();
+    } catch (e) {
+      const h = $(`#teaor-hiba-${cel}`);
+      if (h) { h.textContent = e.message; h.classList.remove("hidden"); } else hiba(e.message);
+    } finally { tolt(false); }
+  };
+  gyoker.querySelectorAll("[data-teaor-ment]").forEach((b) => b.addEventListener("click", () => ment(b.dataset.teaorMent, $(`#teaor-${b.dataset.teaorMent}`).value)));
+  gyoker.querySelectorAll("[data-teaor-vissza]").forEach((b) => b.addEventListener("click", () => ment(b.dataset.teaorVissza, "")));
+  gyoker.querySelectorAll("input[list^='teaor-lista']").forEach((inp) => inp.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); ment(inp.id.replace("teaor-", ""), inp.value); }
+  }));
+}
+
 function rajzolKerdesek() {
   const kerdesek = A.eredmeny.kerdesek || [];
   const hely = $("#kerdesek");
+  $("#teaor-doboz").innerHTML = teaorUrlapHtml("k2");
+  teaorUrlapBekot($("#teaor-doboz"), rajzolKerdesek);
   valaszHibakFrissit();
   if (!kerdesek.length) { hely.innerHTML = `<div class="p-5 bg-white rounded-2xl border">Minden adatot megtaláltunk a dokumentumokban, nincs kérdésünk. 🎉</div>`; return; }
   hely.innerHTML = kerdesek.map((k, i) => {
@@ -218,6 +260,11 @@ function rajzolKerdesek() {
           aria-describedby="valasz-hiba-${esc(k.id)}" ${A.valaszHibak[k.id] ? 'aria-invalid="true"' : ""}
           class="text-xl w-48 border-2 ${A.valaszHibak[k.id] ? "border-red-500 bg-red-50" : "border-slate-300"} rounded-xl px-3 py-2" placeholder="pl. 0">
         <span class="text-lg text-slate-600">${esc(k.mertekegyseg || "")}</span></div>`;
+    }
+    const sablon = (A.eredmeny.sablonok || []).find((s) => s.mezo === k.id);
+    if (sablon && v === false) {
+      bevitel += `<a class="inline-flex items-center gap-2 mt-3 px-4 py-2 rounded-xl bg-sky-50 border-2 border-sky-300 font-semibold text-sky-900 hover:bg-sky-100"
+        href="${sablonUrl(k.id)}">📃 Nincs ilyen? Töltse le a cég adataival kitöltött sablont: ${esc(sablon.cim)} (Word)</a>`;
     }
     bevitel += `<p id="valasz-hiba-${esc(k.id)}" class="valasz-hiba ${A.valaszHibak[k.id] ? "" : "hidden"}">${esc(A.valaszHibak[k.id] || "")}</p>`;
     const mezok = (k.mezok || []).map((id) => {
@@ -330,6 +377,45 @@ function rajzolReferencia() {
   if (kapcsolo) kapcsolo.addEventListener("change", () => { A.csakElteres = kapcsolo.checked; rajzolEllenorzes(); });
 }
 
+// Ágazati besorolás és cégvezetői nézet (app/agazat.py, config/agazati_profilok.json)
+function agazatHtml(a) {
+  if (!a) return teaorUrlapHtml("k3");  // nincs TEÁOR: itt rögtön megadható
+  const kesz = a.vevoi_kerdesek.length;
+  return `<div class="bg-white rounded-2xl border-2 border-indigo-500 p-5 shadow-sm">
+    <div class="flex flex-wrap items-start justify-between gap-3 mb-2">
+      <div>
+        <h3 class="text-xl font-bold text-indigo-900">Az Ön ágazata: ${esc(a.profil_nev)}</h3>
+        <p class="text-sm text-slate-600">TEÁOR ${esc(a.teaor)}${a.tevekenyseg ? ` – ${esc(a.tevekenyseg)}` : ""} · ${esc(a.ag)} ág: ${esc(a.ag_nev)}
+          · <button type="button" class="underline text-indigo-700" data-teaor-nyit>${A.teaorNyitva ? "Bezárás" : "Nem ez a fő tevékenység? Módosítás"}</button></p>
+      </div>
+      <span class="allapot ${a.kesz_db === kesz ? "allapot-ok" : "allapot-figyelmeztetes"} text-base px-4 py-2">Vevői kérdések: ${a.kesz_db} / ${kesz} kész</span>
+    </div>
+    ${A.teaorNyitva ? `<div class="mb-4">${teaorUrlapHtml("k3")}</div>` : ""}
+    <p class="mb-4">${esc(a.bevezeto)}</p>
+    <div class="grid lg:grid-cols-3 gap-4">
+      <div>
+        <h4 class="font-bold mb-2">🎯 Ami az ágazatában a legtöbbet számít</h4>
+        <ul class="space-y-2">${a.fokusz.map((f) => `<li class="p-3 rounded-xl bg-indigo-50 border border-indigo-200">
+          <p class="font-semibold">${esc(f.nev)}: <span class="text-indigo-900">${esc(f.ertek)} ${esc(f.egyseg === "–" ? "" : f.egyseg)}</span></p>
+          <p class="text-sm text-slate-600">${esc(f.miert)}</p></li>`).join("")}</ul>
+      </div>
+      <div>
+        <h4 class="font-bold mb-2">📋 Mit kérdeznek majd a vevők és a bankok?</h4>
+        <ul class="space-y-2">${a.vevoi_kerdesek.map((k) => `<li class="flex gap-2 items-start p-2 rounded-lg ${k.kesz ? "bg-emerald-50" : "bg-red-50"}">
+          <span class="font-bold ${k.kesz ? "text-emerald-700" : "text-red-700"}">${k.kesz ? "✓" : "✗"}</span>
+          <span><span class="${k.kesz ? "" : "font-semibold"}">${esc(k.kerdes)}</span>
+          <span class="block text-xs text-slate-500">Válasz az adatokból: ${esc(k.valasz)} (${esc(k.mezo)})</span></span></li>`).join("")}</ul>
+      </div>
+      <div>
+        <h4 class="font-bold mb-2">🛠 Ágazati teendők Önnek</h4>
+        ${a.teendok.length ? `<ol class="space-y-2 list-decimal list-inside">${a.teendok.map((t) => `<li class="p-3 rounded-xl bg-sky-50 border border-sky-200">
+          <span class="font-semibold">${esc(t.cim)}</span><span class="block text-sm text-slate-700 mt-1">${esc(t.szoveg)}</span></li>`).join("")}</ol>`
+          : `<p class="text-slate-600">Nincs kiemelt ágazati teendő az adatok alapján.</p>`}
+      </div>
+    </div>
+    <p class="text-xs text-slate-500 mt-3">${esc(a.megjegyzes)}</p></div>`;
+}
+
 // „Mit jelent ez nekem?” – szabályalapú, közérthető összefoglaló (app/osszefoglalo.py)
 const MJ_STILUS = {
   fo: ["bg-emerald-50 border-emerald-400", "🎯"],
@@ -393,7 +479,7 @@ async function benchmarkBetolt() {
   const hely = $("#benchmark");
   if (!A.sid) { hely.innerHTML = ""; return; }
   // újra kell kérni, ha a kézi javítás a kibocsátást vagy a létszámot érinti
-  const kulcs = A.sid + "|" + (A.eredmeny.mezok || []).filter((m) => m.id === "G01" || m.id === "M01").map((m) => m.ertek).join("|");
+  const kulcs = A.sid + "|" + ((A.eredmeny.agazat || {}).teaor || "") + "|" + (A.eredmeny.mezok || []).filter((m) => m.id === "G01" || m.id === "M01").map((m) => m.ertek).join("|");
   if (A.bench && A.bench.kulcs === kulcs) { hely.innerHTML = A.bench.html; return; }
   hely.innerHTML = `<div class="p-4 rounded-2xl border-2 border-dashed border-slate-300 text-slate-600">Ágazati összevetés lekérése az Eurostattól…</div>`;
   const sid = A.sid;
@@ -421,6 +507,10 @@ function rajzolEllenorzes() {
     ["allapot-kezi", `${db("kezi")} kézzel módosítva`],
   ].filter(([, s]) => !s.startsWith("0 ")).map(([o, s]) => `<span class="allapot ${o} text-base px-4 py-2">${esc(s)}</span>`).join("");
 
+  $("#agazat").innerHTML = agazatHtml(e.agazat);
+  teaorUrlapBekot($("#agazat"), () => { A.teaorNyitva = false; rajzolEllenorzes(); });
+  const nyito = $("#agazat [data-teaor-nyit]");
+  if (nyito) nyito.addEventListener("click", () => { A.teaorNyitva = !A.teaorNyitva; rajzolEllenorzes(); });
   $("#mit-jelent").innerHTML = mitJelentHtml(e.osszefoglalo);
   benchmarkBetolt();
 
@@ -580,6 +670,25 @@ function rajzolLetoltes() {
     <td class="p-2 font-semibold whitespace-nowrap">${esc(s.valasz)} ${s.valasz !== "nincs adat" && !["igen", "nem"].includes(s.valasz) ? esc(s.mertekegyseg || "") : ""}${s.kezi ? " ✎" : ""}</td>
     <td class="p-2 text-xs text-slate-500">${esc(s.forras)}</td></tr>`).join("");
   $("#sablon-nev").textContent = (A.meta && A.meta.kerdoiv_sablon) || "";
+  $("#sablon-letoltesek").innerHTML = sablonLetoltesHtml();
+}
+
+// Hiányzó szabályzatok: a cég adataiból kitöltött Word-sablonok (app/sablonok.py)
+function sablonUrl(mezo) {
+  return mezo ? `/api/sablon?sid=${encodeURIComponent(A.sid)}&mezo=${encodeURIComponent(mezo)}`
+    : `/api/sablonok?sid=${encodeURIComponent(A.sid)}`;
+}
+function sablonLetoltesHtml() {
+  const s = A.eredmeny.sablonok || [];
+  if (!s.length) return `<p class="mt-8 p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-200 font-semibold">✓ Mind a hat szabályzat megvan – nincs hiányzó dokumentum.</p>`;
+  return `<div class="mt-8 p-5 rounded-2xl bg-sky-50 border-2 border-sky-300">
+    <h3 class="text-xl font-bold mb-1">Hiányzó szabályzatok – kitöltött sablonok (${s.length})</h3>
+    <p class="text-slate-700 mb-4">Ezekre a kérdésekre „Nem” volt a válasz (vagy még nincs válasz). A cég adataiból és a számlákból előkészítettük a
+      szerkeszthető Word-tervezetet: a cégadatok, a kibocsátás, a hulladék és az ágazati teendők már benne vannak, a kitöltendő részek sárgával kiemelve.
+      <b>Elfogadás és aláírás után</b> a 2. lépésben a válasz „Igen”-re állítható.</p>
+    <div class="grid sm:grid-cols-2 gap-3">${s.map((x) => `<a class="letolt" href="${sablonUrl(x.mezo)}">
+      <span class="text-3xl">📃</span><span><b>${esc(x.cim)}</b><br><span class="text-sm text-slate-600">${esc(x.mezo)} · Word (.docx) · ${x.allapot === "nem" ? "válasz: nem" : "még nincs válasz"}</span></span></a>`).join("")}</div>
+    <a class="gomb gomb-fo inline-block mt-4" href="${sablonUrl()}">Mind letöltése egyben (ZIP)</a></div>`;
 }
 
 // ---------------------------------------------------------------- indulás
@@ -596,11 +705,12 @@ function fejlec() {
   }
   const nevelo = /^[aáeéiíoóöőuúüű]/i.test(nev) ? "Az" : "A";
   $("#fejlec-cim").textContent = `${nevelo} ${nev} ESG-asszisztense vagyok`;
-  $("#fejlec-alcim").textContent = sz.szamlak
-    ? `${sz.szamlak} számla és kivonat vevőjeként azonosítottam` +
-      (sz.cegnev && sz.cegnev !== nev ? ` (a számlákon: ${sz.cegnev})` : "") +
-      " · VSME-jelentés és beszállítói kérdőív"
-    : "VSME-jelentés és beszállítói kérdőív a cég saját dokumentumaiból";
+  const ag = A.eredmeny.agazat;
+  $("#fejlec-alcim").textContent = [
+    ag ? `${ag.profil_nev} (TEÁOR ${ag.teaor})` : "",
+    sz.szamlak ? `${sz.szamlak} számla és kivonat vevőjeként azonosítottam` + (sz.cegnev && sz.cegnev !== nev ? ` (a számlákon: ${sz.cegnev})` : "") : "",
+    "VSME-jelentés és beszállítói kérdőív",
+  ].filter(Boolean).join(" · ");
   document.title = `${nev} – ESG-asszisztens`;
 }
 

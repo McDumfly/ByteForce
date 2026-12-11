@@ -1,0 +1,235 @@
+{
+  "_megjegyzes": "Ágazati profilok a cégvezetői nézethez. 'teaor': ágazatszám (pl. \"10\"), tartomány (\"22-30\") vagy ág betűje (\"H\"); az első illeszkedő profil érvényes, az utolsó az alapértelmezett. 'mezo': a mezok.json azonosítója. A 'lepesek' közül csak az jelenik meg, amelyik mezője a cégnél nem nulla (vagy logikai mezőnél hamis). Az 'energia_teendok' a „Mit jelent ez nekem?” fő teendőjét szabja az ágazatra.",
+  "profilok": [
+    {
+      "id": "elelmiszer",
+      "nev": "Élelmiszer- és italgyártás",
+      "teaor": ["10-12"],
+      "bevezeto": "Az élelmiszeriparban a hőigényes folyamatok (sütés, főzés, hűtés) energiája, a víz és az élelmiszer-hulladék adja a környezeti terhelés nagyobb részét – a nagy vevők (pl. kereskedelmi láncok) is jellemzően ezekre kérdeznek rá.",
+      "fokusz": [
+        {"mezo": "E03", "miert": "A sütő- és főzőberendezések, a fűtés gázfogyasztása általában a legnagyobb kibocsátási tétel."},
+        {"mezo": "E01", "miert": "A hűtés-fagyasztás és a gépek áramigénye jelentős és folyamatos."},
+        {"mezo": "H07", "miert": "Az élelmiszer- és csomagolási hulladék kezelése a vevők és a hatóságok szemében is kiemelt."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Ismert-e a cég Scope 1–2 kibocsátása?", "mezo": "G03"},
+        {"kerdes": "Van-e írásos környezetvédelmi szabályzat?", "mezo": "P01"},
+        {"kerdes": "Mérik-e a vízfelhasználást?", "mezo": "V01"},
+        {"kerdes": "Tudják-e a hulladék mennyiségét és hasznosítási arányát?", "mezo": "H07"},
+        {"kerdes": "Van-e beszállítói magatartási kódex?", "mezo": "P06"}
+      ],
+      "lepesek": [
+        {"mezo": "E03", "cim": "Hővisszanyerés a kemencéknél", "szoveg": "A sütőkemencék, főzőüstök távozó hőjével előmelegíthető a víz vagy fűthető a csarnok – a gázszámla jelentős része megtakarítható."},
+        {"mezo": "E01", "cim": "Hűtőkapacitás átvizsgálása", "szoveg": "Hűtőkamrák ajtótömítése, kondenzátorok tisztítása, éjszakai hőmérséklet-optimalizálás: olcsó, gyorsan megtérülő lépések."},
+        {"mezo": "H01", "cim": "Élelmiszer-hulladék csökkentése", "szoveg": "A napi maradék pékáru/élelmiszer adományozása vagy állati takarmányként, biogázként való átadása csökkenti a hulladékot és javítja a megítélést."},
+        {"mezo": "P01", "cim": "Környezetvédelmi szabályzat", "szoveg": "Egy 1–2 oldalas szabályzat a kereskedelmi láncok beszállítói kérdőíveinek egyik első kérdésére ad választ."}
+      ],
+      "energia_teendok": {
+        "E03": "a sütő- és főzőberendezések, valamint a fűtés korszerűsítése (hővisszanyerés a kemencékről, hőszigetelés, modern égők)",
+        "E01": "a hűtés és a gépek hatékonysága (hűtőkamrák, LED-világítás, frekvenciaváltók), illetve egy tetőre szerelt napelem"
+      }
+    },
+    {
+      "id": "gyartas",
+      "nev": "Fém-, gép- és műanyagipari gyártás",
+      "teaor": ["22-30", "33"],
+      "bevezeto": "A gyártó beszállítóktól – különösen az autó- és gépipari vevők – egyre gyakrabban kérnek kibocsátási adatot, tanúsított környezet- és munkavédelmi rendszert. Itt az áram, a veszélyes hulladék és a munkabiztonság a kulcs.",
+      "fokusz": [
+        {"mezo": "E01", "miert": "A megmunkáló gépek, sűrített levegő és a csarnokvilágítás áramigénye általában a legnagyobb tétel."},
+        {"mezo": "H02", "miert": "Az olajos, emulziós és festékes veszélyes hulladék szabályos kezelése auditokon is kiemelt szempont."},
+        {"mezo": "S04", "miert": "A gépekkel végzett munka miatt a baleseti ráta a vevői auditok egyik első kérdése."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Ismert-e a cég Scope 1–2 kibocsátása?", "mezo": "G03"},
+        {"kerdes": "Van-e ISO 14001 tanúsítvány?", "mezo": "P02"},
+        {"kerdes": "Van-e írásos munkavédelmi szabályzat?", "mezo": "P03"},
+        {"kerdes": "Van-e etikai kódex / korrupcióellenes szabályzat?", "mezo": "P04"},
+        {"kerdes": "Működik-e visszaélés-bejelentési rendszer?", "mezo": "P05"},
+        {"kerdes": "Mekkora a megújuló energia aránya?", "mezo": "E11"}
+      ],
+      "lepesek": [
+        {"mezo": "E01", "cim": "Sűrített levegő szivárgásvizsgálata", "szoveg": "A kompresszoros rendszerek szivárgása gyakran az áramfogyasztás jelentős részét viszi el; egy ultrahangos mérés olcsó és gyorsan megtérül."},
+        {"mezo": "E01", "cim": "Napelem a csarnoktetőn", "szoveg": "A nagy, sík tetőfelület és a nappali műszak jó egyezést ad: a megtermelt áram nagy része helyben fogy el."},
+        {"mezo": "P02", "cim": "ISO 14001 előkészítése", "szoveg": "Az autó- és gépipari vevők gyakran elvárják vagy előnyben részesítik; az első lépés a környezeti szempontok és jogszabályok összegyűjtése."},
+        {"mezo": "P05", "cim": "Visszaélés-bejelentési csatorna", "szoveg": "Egy egyszerű, bizalmas bejelentési lehetőség (e-mail-cím vagy űrlap) a vevői kérdőívek visszatérő kérdése."}
+      ],
+      "energia_teendok": {
+        "E01": "a gépek és a sűrített levegő hatékonysága (szivárgáskeresés, frekvenciaváltók, LED-világítás), illetve egy tetőre szerelt napelem",
+        "E03": "a csarnokfűtés és a technológiai hő korszerűsítése (sugárzó fűtés, hővisszanyerés a kompresszorokról)"
+      }
+    },
+    {
+      "id": "szallitas",
+      "nev": "Szállítás, logisztika",
+      "teaor": ["H"],
+      "bevezeto": "A fuvarozásban a kibocsátás döntő része a járművek üzemanyagából jön. A megbízók egyre gyakrabban kérik a fuvarok CO₂-lábnyomát, ezért a pontos üzemanyag-nyilvántartás versenyelőny.",
+      "fokusz": [
+        {"mezo": "E05", "miert": "A gázolaj a flotta és ezzel a cég kibocsátásának szinte egésze."},
+        {"mezo": "G01", "miert": "A közvetlen (Scope 1) kibocsátás a megbízók CO₂-jelentéseibe is bekerül."},
+        {"mezo": "S04", "miert": "A közúti munka miatt a baleseti ráta kiemelt kockázat."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Meg tudják-e adni a flotta üzemanyag-fogyasztását?", "mezo": "E05"},
+        {"kerdes": "Ismert-e a cég Scope 1 kibocsátása?", "mezo": "G01"},
+        {"kerdes": "Van-e írásos munkavédelmi szabályzat?", "mezo": "P03"},
+        {"kerdes": "Van-e ISO 14001 tanúsítvány?", "mezo": "P02"},
+        {"kerdes": "Van-e etikai kódex?", "mezo": "P04"}
+      ],
+      "lepesek": [
+        {"mezo": "E05", "cim": "Üzemanyag-takarékos vezetés", "szoveg": "Sofőrtréning és a fogyasztás havi, járművenkénti visszajelzése – a flotta kibocsátásának érezhető része megtakarítható beruházás nélkül."},
+        {"mezo": "E05", "cim": "Útvonal- és rakománytervezés", "szoveg": "Kevesebb üres futás és jobb kihasználtság: ugyanannyi fuvar kevesebb kilométerből."},
+        {"mezo": "E05", "cim": "Flottacsere tervezése", "szoveg": "A legidősebb, legtöbbet fogyasztó járművek cseréjének ütemezése; városi fuvarra elektromos kisteherautó is szóba jöhet."},
+        {"mezo": "P02", "cim": "Környezetirányítás", "szoveg": "A nagy megbízók tendereinél az ISO 14001 vagy egy dokumentált környezetvédelmi rendszer előnyt jelent."}
+      ],
+      "energia_teendok": {
+        "E05": "a flotta üzemanyag-fogyasztása (takarékos vezetés, jobb útvonal- és rakománytervezés, a legidősebb járművek cseréje)",
+        "E06": "a flotta üzemanyag-fogyasztása (takarékos vezetés, kevesebb üresjárat, idővel elektromos vagy hibrid autók)"
+      }
+    },
+    {
+      "id": "epitoipar",
+      "nev": "Építőipar",
+      "teaor": ["F"],
+      "bevezeto": "Az építőiparban a munkabiztonság, az építési hulladék és a gépek üzemanyaga a meghatározó. A fővállalkozók és a közbeszerzések egyre több ilyen adatot kérnek.",
+      "fokusz": [
+        {"mezo": "S04", "miert": "Az építőipar a legmagasabb baleseti kockázatú ágazatok egyike."},
+        {"mezo": "H04", "miert": "Az építési-bontási hulladék hasznosítása jogszabályi és vevői elvárás is."},
+        {"mezo": "E05", "miert": "Az építőgépek és járművek gázolaja a fő kibocsátási tétel."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Van-e írásos munkavédelmi szabályzat?", "mezo": "P03"},
+        {"kerdes": "Hány munkabaleset történt?", "mezo": "S01"},
+        {"kerdes": "Mennyi hulladék kerül újrahasznosításra?", "mezo": "H07"},
+        {"kerdes": "Van-e etikai kódex / korrupcióellenes szabályzat?", "mezo": "P04"},
+        {"kerdes": "Ismert-e a cég Scope 1–2 kibocsátása?", "mezo": "G03"}
+      ],
+      "lepesek": [
+        {"mezo": "S01", "cim": "Balesetek kivizsgálása", "szoveg": "Minden baleset után rövid kivizsgálás és megelőző intézkedés – ezt a fővállalkozók auditjai is kérik."},
+        {"mezo": "H01", "cim": "Szelektív gyűjtés a helyszínen", "szoveg": "A beton, fém, fa, csomagolás külön gyűjtése csökkenti a lerakási díjat és növeli a hasznosítási arányt."},
+        {"mezo": "E05", "cim": "Gépek üresjáratának csökkentése", "szoveg": "Az alapjáraton járó gépek leállítása és a karbantartás egyszerű üzemanyag-megtakarítás."},
+        {"mezo": "P03", "cim": "Munkavédelmi szabályzat", "szoveg": "Alvállalkozóként szinte minden fővállalkozó kéri."}
+      ],
+      "energia_teendok": {
+        "E05": "az építőgépek és járművek üzemanyaga: üresjárat csökkentése, karbantartás, idővel modernebb gépek"
+      }
+    },
+    {
+      "id": "kereskedelem",
+      "nev": "Kereskedelem",
+      "teaor": ["G"],
+      "bevezeto": "A kereskedelemben az üzletek, raktárak áramfogyasztása (világítás, hűtés), a csomagolási hulladék és a beszállítói lánc felelőssége kerül előtérbe.",
+      "fokusz": [
+        {"mezo": "E01", "miert": "Világítás, hűtés és klíma: az üzletek, raktárak fő energiaigénye."},
+        {"mezo": "H07", "miert": "A csomagolási hulladék szelektív kezelése látható és mérhető."},
+        {"mezo": "P06", "miert": "A beszállítói lánc felelőssége a kereskedőnél jelenik meg."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Van-e beszállítói magatartási kódex?", "mezo": "P06"},
+        {"kerdes": "Ismert-e a cég Scope 1–2 kibocsátása?", "mezo": "G03"},
+        {"kerdes": "Mennyi hulladék kerül újrahasznosításra?", "mezo": "H07"},
+        {"kerdes": "Van-e etikai kódex?", "mezo": "P04"}
+      ],
+      "lepesek": [
+        {"mezo": "E01", "cim": "LED-világítás és hűtőpult-fedelek", "szoveg": "Az üzletekben a világítás és a nyitott hűtők adják a fogyasztás nagy részét; mindkettő gyorsan megtérülő csere."},
+        {"mezo": "H01", "cim": "Kartondoboz és fólia külön gyűjtése", "szoveg": "A csomagolási hulladék nagy része értékesíthető vagy díjmentesen elszállíttatható."},
+        {"mezo": "P06", "cim": "Beszállítói magatartási kódex", "szoveg": "Egy rövid dokumentum, amelyet a beszállítókkal elfogadtatnak – a nagyobb partnerek gyakran rákérdeznek."}
+      ],
+      "energia_teendok": {
+        "E01": "az üzletek és raktárak világítása, hűtése és klímája (LED, hűtőpult-fedelek, időzítés), illetve egy napelem"
+      }
+    },
+    {
+      "id": "vendeglatas",
+      "nev": "Szálláshely, vendéglátás",
+      "teaor": ["I"],
+      "bevezeto": "A vendéglátásban a konyha és a fűtés energiája, a víz és az ételhulladék a meghatározó – a vendégek és a foglalási platformok is egyre inkább figyelnek erre.",
+      "fokusz": [
+        {"mezo": "E03", "miert": "Konyha, melegvíz és fűtés gázigénye."},
+        {"mezo": "V01", "miert": "Szállodákban, éttermekben a vízfelhasználás jelentős."},
+        {"mezo": "H07", "miert": "Az ételhulladék és a csomagolás kezelése a vendégek számára is látható."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Mérik-e a vízfelhasználást?", "mezo": "V01"},
+        {"kerdes": "Ismert-e a cég kibocsátása?", "mezo": "G03"},
+        {"kerdes": "Mekkora a megújuló energia aránya?", "mezo": "E11"},
+        {"kerdes": "Van-e környezetvédelmi szabályzat?", "mezo": "P01"}
+      ],
+      "lepesek": [
+        {"mezo": "V01", "cim": "Víztakarékos perlátorok, zuhanyfejek", "szoveg": "Olcsó csere, amely a víz- és a melegvíz-előállítás költségét is csökkenti."},
+        {"mezo": "E03", "cim": "Melegvíz-előállítás korszerűsítése", "szoveg": "Napkollektor vagy hőszivattyú a melegvízre; a konyhai hő visszanyerése."},
+        {"mezo": "H01", "cim": "Ételhulladék mérése", "szoveg": "Ami mérhető, az csökkenthető: adagméretek és beszerzés igazítása."}
+      ],
+      "energia_teendok": {
+        "E03": "a konyha, a melegvíz és a fűtés korszerűsítése (hővisszanyerés, napkollektor, hőszivattyú)"
+      }
+    },
+    {
+      "id": "mezogazdasag",
+      "nev": "Mezőgazdaság",
+      "teaor": ["A"],
+      "bevezeto": "A mezőgazdaságban a gépek üzemanyaga, a víz és a földhasználat (védett területek közelsége) a fő szempont; a felvásárlók és a támogatási rendszerek is ezekre kérdeznek.",
+      "fokusz": [
+        {"mezo": "E05", "miert": "A traktorok, munkagépek gázolaja a fő kibocsátási tétel."},
+        {"mezo": "V01", "miert": "Az öntözés vízigénye és annak engedélyezése kiemelt."},
+        {"mezo": "T03", "miert": "Védett terület közelében szigorúbb szabályok és nagyobb figyelem."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Ismert-e a gépek üzemanyag-fogyasztása?", "mezo": "E05"},
+        {"kerdes": "Mérik-e a vízkivételt?", "mezo": "V01"},
+        {"kerdes": "Van-e környezetvédelmi szabályzat?", "mezo": "P01"},
+        {"kerdes": "Van-e írásos munkavédelmi szabályzat?", "mezo": "P03"}
+      ],
+      "lepesek": [
+        {"mezo": "E05", "cim": "Munkagépek kihasználtsága", "szoveg": "Menetek összevonása, precíziós gazdálkodás: kevesebb gépóra, kevesebb gázolaj."},
+        {"mezo": "V01", "cim": "Öntözés hatékonysága", "szoveg": "Csepegtető öntözés és talajnedvesség-mérés a vízfelhasználás csökkentésére."}
+      ],
+      "energia_teendok": {
+        "E05": "a munkagépek: kevesebb menet, precíziós gazdálkodás, karbantartás"
+      }
+    },
+    {
+      "id": "szolgaltatas",
+      "nev": "Irodai és tudásalapú szolgáltatás",
+      "teaor": ["J", "K", "L", "M", "N", "O", "P", "Q", "R", "S"],
+      "bevezeto": "Szolgáltató cégeknél a környezeti terhelés kisebb (főleg iroda és céges autók), ezért a vevők és a bankok inkább a munkavállalókra és a vállalatirányításra (etika, adatvédelem, esélyegyenlőség) kérdeznek rá.",
+      "fokusz": [
+        {"mezo": "J02", "miert": "A nemek közötti bérkülönbség a munkáltatói márka és az uniós elvárások miatt is fontos."},
+        {"mezo": "M10", "miert": "A tudásalapú cégeknél a fluktuáció közvetlen üzleti kockázat."},
+        {"mezo": "P04", "miert": "Etikai kódex és korrupcióellenes szabályzat: a nagyvállalati ügyfelek alapelvárása."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Van-e etikai kódex / korrupcióellenes szabályzat?", "mezo": "P04"},
+        {"kerdes": "Működik-e visszaélés-bejelentési rendszer?", "mezo": "P05"},
+        {"kerdes": "Ismert-e a nemek közötti bérkülönbség?", "mezo": "J02"},
+        {"kerdes": "Ismert-e a cég Scope 1–2 kibocsátása?", "mezo": "G03"}
+      ],
+      "lepesek": [
+        {"mezo": "P04", "cim": "Etikai kódex", "szoveg": "Egy rövid, a cégre szabott dokumentum – a nagyvállalati ügyfelek beszállítói regisztrációjánál gyakran kötelező."},
+        {"mezo": "P05", "cim": "Visszaélés-bejelentési csatorna", "szoveg": "Egyszerű, bizalmas bejelentési lehetőség; 50 fő felett jogszabály is előírja."},
+        {"mezo": "E06", "cim": "Céges autók", "szoveg": "A céges autók cseréjénél elektromos vagy hibrid modellek – szolgáltatóknál ez gyakran a legnagyobb kibocsátási tétel."}
+      ],
+      "energia_teendok": {}
+    },
+    {
+      "id": "altalanos",
+      "nev": "Általános",
+      "teaor": [],
+      "bevezeto": "Az ágazathoz nincs külön profil, ezért az általános szempontokat mutatjuk.",
+      "fokusz": [
+        {"mezo": "G03", "miert": "A Scope 1–2 kibocsátás a leggyakrabban kért adat."},
+        {"mezo": "E11", "miert": "A megújuló energia aránya jól kommunikálható eredmény."},
+        {"mezo": "S04", "miert": "A munkabiztonság minden ágazatban alapelvárás."}
+      ],
+      "vevoi_kerdesek": [
+        {"kerdes": "Ismert-e a cég Scope 1–2 kibocsátása?", "mezo": "G03"},
+        {"kerdes": "Van-e környezetvédelmi szabályzat?", "mezo": "P01"},
+        {"kerdes": "Van-e írásos munkavédelmi szabályzat?", "mezo": "P03"},
+        {"kerdes": "Van-e etikai kódex?", "mezo": "P04"}
+      ],
+      "lepesek": [
+        {"mezo": "P01", "cim": "Környezetvédelmi szabályzat", "szoveg": "Rövid, a cégre szabott dokumentum – a beszállítói kérdőívek gyakori első kérdése."}
+      ],
+      "energia_teendok": {}
+    }
+  ]
+}

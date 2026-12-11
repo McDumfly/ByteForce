@@ -18,9 +18,9 @@ FORRASOK = [
     ("E01", "villamos_halozat", "a hálózatból vett áramból",
      "a saját napelem, a LED-világítás és a hatékonyabb gépek, illetve egy zöldáram-szerződés"),
     ("E05", "gazolaj", "a gázolajból (dízel járművek)",
-     "a flotta: takarékos vezetés, jobb útvonaltervezés, idővel elektromos vagy hibrid járművek"),
+     "a flotta üzemanyag-fogyasztása (takarékos vezetés, jobb útvonaltervezés, idővel elektromos vagy hibrid járművek)"),
     ("E06", "benzin", "a benzinből (benzines járművek)",
-     "a flotta: takarékos vezetés, kevesebb üresjárat, idővel elektromos vagy hibrid autók"),
+     "a flotta üzemanyag-fogyasztása (takarékos vezetés, kevesebb üresjárat, idővel elektromos vagy hibrid autók)"),
     ("E07", "lpg_kg", "a PB-gázból (pl. targoncák)",
      "a gázos targoncák elektromosra cserélése"),
     ("E04", "tavho", "a távhőből",
@@ -68,8 +68,10 @@ def keszit(e: dict) -> dict:
 
     # 1. Honnan jön a kibocsátás, és mi éri a legtöbbet?
     t = _tenyezok()
+    agazati = (e.get("agazat") or {}).get("energia_teendok") or {}  # app/agazat.py: ágazatra szabott teendő
     reszek = []
     for mid, kulcs, nev, teendo in FORRASOK:
+        teendo = agazati.get(mid, teendo)
         mwh = v(mid)
         if mwh and kulcs in t:
             reszek.append((mwh * t[kulcs], mid, nev, teendo))  # MWh × kg/kWh = t CO2e

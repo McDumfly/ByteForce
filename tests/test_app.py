@@ -378,3 +378,42 @@ def test_valasz_magyar_formatumban_es_ures_kimarad(kliens):
     from app import munkamenet
     assert munkamenet.allapot(sid)["valaszok"] == {"C01": 2, "C02": 1234.5, "P01": True}
     assert e["kimenet"]["ertekek"]["C01"] == 2
+
+
+def test_teaor_megadas_es_visszaallitas(kliens):
+    """A felületen megadott TEÁOR-kód felülírja a cégadatokét; üresen visszaáll."""
+    sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]}).json()["sid"]
+    e = kliens.post("/api/feldolgozas", json={"sid": sid}).json()
+    assert e["agazat"]["profil"] == "elelmiszer" and e["agazat"]["forras"] == "cegadatok"
+    assert any(p["kod"] == "4941" for p in kliens.get("/api/meta").json()["teaor_peldak"])
+
+    e = kliens.post("/api/teaor", json={"sid": sid, "teaor": "4941"}).json()
+    assert (e["agazat"]["teaor"], e["agazat"]["profil"], e["agazat"]["forras"]) == ("4941", "szallitas", "kezi")
+    assert e["agazat"]["tevekenyseg"] == "Közúti áruszállítás"   # a javaslatlistából kiegészítve
+    # megmarad újraszámolás után is
+    e = kliens.get(f"/api/eredmeny?sid={sid}").json()
+    assert e["agazat"]["profil"] == "szallitas"
+
+    r = kliens.post("/api/teaor", json={"sid": sid, "teaor": "9999"})
+    assert r.status_code == 400 and "TEÁOR" in r.json()["hiba"]
+
+    e = kliens.post("/api/teaor", json={"sid": sid, "teaor": ""}).json()
+    assert (e["agazat"]["teaor"], e["agazat"]["forras"]) == ("1071", "cegadatok")
+
+def test_szabalyzat_sablonok(kliens, kesz_ceg):
+    """A „Nem” válaszokhoz a cég adataival kitöltött Word-sablon tölthető le (egyenként és ZIP-ben)."""
+    import docx
+    sid, e = kesz_ceg
+    hianyzo = {s["mezo"] for s in e["sablonok"]}
+    valasz = {m["id"]: m["ertek"] for m in e["mezok"]}
+    assert hianyzo == {k for k in ("P01", "P02", "P03", "P04", "P05", "P06") if valasz[k] is not True}
+    for mezo in hianyzo:
+        r = kliens.get(f"/api/sablon?sid={sid}&mezo={mezo}")
+        assert r.status_code == 200 and r.headers["content-type"].startswith("application/vnd.openxmlformats")
+        szoveg = "\n".join(p.text for p in docx.Document(io.BytesIO(r.content)).paragraphs)
+        tabla = "\n".join(c.text for t in docx.Document(io.BytesIO(r.content)).tables for row in t.rows for c in row.cells)
+        assert "TERVEZET" in szoveg and e["ceg"]["cegnev"] in szoveg + tabla
+    r = kliens.get(f"/api/sablonok?sid={sid}")
+    assert r.status_code == 200
+    assert len(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == len(hianyzo)
+    assert kliens.get(f"/api/sablon?sid={sid}&mezo=E01").status_code == 400

@@ -15,7 +15,8 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import benchmark, config, dokumentumok, kimenet, motor, munkamenet, osszefoglalo, referencia
+from . import agazat, benchmark, config, dokumentumok, kimenet, motor, munkamenet, osszefoglalo, referencia
+from . import sablonok as szabalyzat_sablonok
 from .munkamenet import HibasKeres, HibasValaszok
 
 log = logging.getLogger("esg.app")
@@ -59,6 +60,7 @@ def meta():
         "fogalmak": kimenet.FOGALMAK,
         "ai": config.ai_beallitas(),
         "kerdoiv_sablon": config.kerdoiv_sablon_utvonal().name,
+        "teaor_peldak": [{"kod": k, "nev": n} for k, n in agazat.PELDAK],
     }
 
 
@@ -134,7 +136,14 @@ def _valasz(sid: str, a: dict) -> dict:
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
     e["referencia"] = referencia.osszevet(e)
     e["feltoltes_figyelmeztetesek"] = a.get("figyelmeztetesek") or []
+    # a felületen megadott/javított TEÁOR-kód felülírja a cégadatokét (minden ágazati tartalom ezt használja)
+    ceg = e.setdefault("ceg", {})
+    if a.get("teaor"):
+        ceg["adatok"] = {**(ceg.get("adatok") or {}), "fo_tevekenyseg_teaor08": a["teaor"]}
+        ceg["teaor_forras"] = "kezi"
+    e["agazat"] = agazat.besorol(e)
     e["osszefoglalo"] = osszefoglalo.keszit(e)
+    e["sablonok"] = szabalyzat_sablonok.elerheto(e)
     e["ai_beallitas"] = config.ai_beallitas()
     return e
 
@@ -187,6 +196,26 @@ def eredmeny(sid: str):
     return _valasz(sid, munkamenet.allapot(sid))
 
 
+class TeaorKeres(BaseModel):
+    sid: str
+    teaor: str = ""
+
+
+@app.post("/api/teaor")
+def teaor_mentes(k: TeaorKeres):
+    """A cég fő tevékenysége (TEÁOR) a felületről; üresen: vissza a cégadatokban szereplőre."""
+    a = munkamenet.allapot(k.sid)
+    if k.teaor.strip():
+        try:
+            a["teaor"] = agazat.normalizal(k.teaor)
+        except agazat.ErvenytelenTeaor as e:
+            raise HibasKeres(str(e)) from None
+    else:
+        a.pop("teaor", None)
+    munkamenet.allapot_ment(k.sid, a)
+    return _valasz(k.sid, a)
+
+
 @app.get("/api/benchmark")
 def benchmark_lekeres(sid: str):
     """Ágazati összevetés élő Eurostat-adatból (csak az ágazatkód megy ki, cégadat nem)."""
@@ -229,6 +258,28 @@ def export_csv(sid: str):
 def export_pdf(sid: str):
     e = _kesz(sid)
     return _letoltes(dokumentumok.vsme_pdf(e), _fajlnev(e, "VSME_jelentes.pdf"), "application/pdf")
+
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+@app.get("/api/sablon")
+def sablon_letoltes(sid: str, mezo: str):
+    """Hiányzó szabályzat kitöltött, szerkeszthető sablonja (Word)."""
+    e = _kesz(sid)
+    if mezo not in szabalyzat_sablonok.SABLONOK:
+        raise HibasKeres("Ehhez a mezőhöz nincs sablon.")
+    tartalom, nev = szabalyzat_sablonok.docx(e, mezo)
+    return _letoltes(tartalom, _fajlnev(e, nev), DOCX)
+
+
+@app.get("/api/sablonok")
+def sablonok_zip(sid: str):
+    """Az összes hiányzó szabályzat sablonja egy ZIP-ben."""
+    e = _kesz(sid)
+    if not szabalyzat_sablonok.elerheto(e):
+        raise HibasKeres("Minden szabályzat megvan, nincs hiányzó sablon.")
+    return _letoltes(szabalyzat_sablonok.osszes_zip(e), _fajlnev(e, "szabalyzat_sablonok.zip"), "application/zip")
 
 
 @app.get("/api/export/kerdoiv")
