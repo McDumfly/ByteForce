@@ -4,7 +4,10 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 
 - Ötletek száma: 45
 - Az ötletelés alapcommitja: `aab6068`. Ez a korábbi, Flask-alapú ESG Iránytű kód, ezért a hivatkozott fájlok és felületi elemek egy része a mostani FastAPI-alkalmazásban máshogy vagy nem létezik.
-- Megvalósítva: **1. Eltérő mezők összevetése a mintával**, a FastAPI-alkalmazásra átültetve (3. lépés: mintaérték, különbség, „Csak a mintától eltérők” szűrő; `app/referencia.py`).
+- Megvalósítva a FastAPI-alkalmazásban:
+  - **1. Eltérő mezők összevetése a mintával** (3. lépés: mintaérték, különbség, „Csak a mintától eltérők” szűrő).
+  - **44. Használhatatlan referencia jelzése** (3. lépés: a fájlnév, a hiba oka és a javítás helye).
+  - **32. A feltöltési korlát előzetes jelzése** (1. lépés: a fájlok összméretének ellenőrzése a FastAPI 200 MiB-os korlátja alapján és teendő HTTP 413 esetén).
 
 Értékelési szempontok (súly): Várható hatás (30), Bizonyítékok erőssége (25), Megvalósíthatóság a megadott időlimiten belül (20), Ráfordítás arányossága (15), Kockázatok kezelhetősége (10).
 
@@ -12,8 +15,8 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 
 | # | Ötlet | Pont | Becsült idő | Szerző | Állapot |
 |---:|---|---:|---:|---|---|
-| 44 | [Ha a fejlesztési referencia létezik, de nem illik a céghez, a dashboard ne írja, hogy „Nincs referencia”](#44) | 86 | 40 perc | claude-1 | döntésre vár |
-| 32 | [A 32 MB-os feltöltési határ túllépésekor a felület előre jelezze a méretet, és a 413-as hiba ne általános újrapróbálást kérjen](#32) | 85 | 40 perc | claude-1 | döntésre vár |
+| 44 | [Ha a fejlesztési referencia létezik, de nem illik a céghez, a dashboard ne írja, hogy „Nincs referencia”](#44) | 86 | 40 perc | claude-1 | megvalósítva |
+| 32 | [A 32 MB-os feltöltési határ túllépésekor a felület előre jelezze a méretet, és a 413-as hiba ne általános újrapróbálást kérjen](#32) | 85 | 40 perc | claude-1 | megvalósítva |
 | 20 | [Figyelmeztetés, ha az üzemanyag-kivonat PDF egyes tételei csendben kimaradnak a számításból](#20) | 81 | 60 perc | claude-1 | döntésre vár |
 | 40 | [A G01/G02 forrásszöveg a repóban nem létező tényezőfájlt nevez meg](#40) | 78 | 20 perc | claude-1 | döntésre vár |
 | 12 | [Figyelmeztetés a nem azonosítható PDF/képfájlokra (ne tűnjenek el némán a számításból)](#12) | 75 | 25 perc | claude-1 | döntésre vár |

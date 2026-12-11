@@ -183,6 +183,24 @@ def test_mappa_feltoltes_relativ_utakkal(kliens):
     assert any("/" in f for f in r.json()["fajlok"])
 
 
+def test_feltoltes_maximalis_osszmerete(kliens, monkeypatch):
+    from app import config, main
+
+    monkeypatch.setattr(main, "MAX_FELTOLTES", 8)
+    assert kliens.get("/api/meta").json()["feltoltes_max_bajt"] == 8
+    files = [("files", ("a.pdf", b"1234")), ("files", ("b.pdf", b"5678"))]
+    assert kliens.post("/api/ceg", files=files).status_code == 200
+
+    korabbi_munkamenetek = set(config.MUNKA.iterdir())
+    files.append(("files", ("c.pdf", b"9")))
+    valasz = kliens.post("/api/ceg", files=files)
+    assert valasz.status_code == 413
+    assert valasz.json()["meret_bajt"] == 9
+    assert valasz.json()["feltoltes_max_bajt"] == 8
+    assert "Válasszon kevesebb fájlt vagy kisebb ZIP-csomagot." in valasz.json()["hiba"]
+    assert set(config.MUNKA.iterdir()) == korabbi_munkamenetek
+
+
 def test_ismeretlen_munkamenet(kliens):
     assert kliens.get("/api/export/json?sid=nincs").status_code == 400
 
@@ -222,6 +240,47 @@ def test_referencia_csak_azonos_cegre_es_formatumra(tmp_path, monkeypatch):
     assert referencia.betolt("04") is None
     assert referencia.betolt("06") is None
     assert referencia.betolt("07") is None
+
+
+@pytest.mark.parametrize(("tartalom", "ok"), [
+    (None, None),
+    ('{"ceg":"02","formatum":"MKIK-ESG-2026","ertekek":{}}', "cégazonosítója eltér"),
+    ('{"ceg":"01","formatum":"MAS","ertekek":{}}', "formátuma eltér"),
+    ('{"ceg":', "nem olvasható érvényes JSON-ként"),
+    ('{"ceg":"01","formatum":"MKIK-ESG-2026"}', "szerkezete hibás"),
+])
+def test_api_megkulonbozteti_a_hianyzo_es_a_hibas_referenciat(kliens, kesz_ceg, tmp_path, monkeypatch, tartalom, ok):
+    from app import config
+
+    fajlnev = "01_Hibas_referencia.json"
+    if tartalom is not None:
+        (tmp_path / fajlnev).write_text(tartalom, encoding="utf-8")
+    monkeypatch.setattr(config, "REFERENCIA", tmp_path)
+    sid, eredeti = kesz_ceg
+    r = kliens.get("/api/eredmeny", params={"sid": sid})
+    assert r.status_code == 200
+    valasz = r.json()
+    assert valasz["kimenet"] == eredeti["kimenet"]
+    if ok is None:
+        assert valasz["referencia"] is None
+    else:
+        ref = valasz["referencia"]
+        assert set(ref) == {"fajl", "hiba"}
+        assert ref["fajl"] == fajlnev
+        assert ok in ref["hiba"]
+
+
+def test_a_kesobbi_ervenyes_referencia_hasznalhato(kliens, kesz_ceg, tmp_path, monkeypatch):
+    from app import config
+
+    fajlnev = f"{CEGEK['01']}_referencia.json"
+    (tmp_path / "01_A_hibas.json").write_text("{", encoding="utf-8")
+    (tmp_path / fajlnev).write_bytes((config.REFERENCIA / fajlnev).read_bytes())
+    monkeypatch.setattr(config, "REFERENCIA", tmp_path)
+    sid, eredeti = kesz_ceg
+    r = kliens.get("/api/eredmeny", params={"sid": sid})
+    assert r.status_code == 200
+    assert r.json()["referencia"] == eredeti["referencia"]
 
 
 def test_referencia_ervenytelen_mintaertek():
