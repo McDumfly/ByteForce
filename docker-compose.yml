@@ -2,10 +2,11 @@ services:
   app:
     build: .
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"   # csak helyi elérés (más gépről nem látható)
     volumes:
       - ./data:/srv/data:ro       # versenyzői csomag (mintacégek, mezőkatalógus, kérdőív)
-      - ./munka:/srv/munka        # feltöltött dokumentumok – a gépen maradnak
+      - ./munka:/srv/munka        # feltöltött dokumentumok – titkosítva, a gépen maradnak
+      - ./kulcs:/srv/kulcs        # titkosítási kulcs (0600), a munka-mappán kívül; vagy ESG_KULCS a .env-ben
     env_file:
       - path: .env
         required: false           # AI-beállítás (LLM_BASE_URL, LLM_MODEL, LLM_API_KEY), KERDOIV_SABLON

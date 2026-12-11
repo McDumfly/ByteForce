@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime
 from typing import Any
 
@@ -15,13 +16,21 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import benchmark, config, dokumentumok, kimenet, motor, munkamenet, osszefoglalo, referencia
+from esg import llm
+
+from . import benchmark, biztonsag, bonusz, config, dokumentumok, kimenet, motor, munkamenet, osszefoglalo, referencia
 from .munkamenet import HibasKeres, HibasValaszok
 
 log = logging.getLogger("esg.app")
 app = FastAPI(title="ESG-asszisztens KKV-knak", version="1.0")
 app.mount("/static", StaticFiles(directory=config.APP_DIR / "static"), name="static")
 sablonok = Jinja2Templates(directory=config.APP_DIR / "templates")
+app.add_middleware(biztonsag.Biztonsag)
+
+
+@app.on_event("startup")
+def _takarito():
+    biztonsag.takarito_inditasa(munkamenet.lejart_torlese)
 
 MAX_FELTOLTES = 200 * 1024 * 1024  # 200 MiB összesen
 
@@ -58,6 +67,7 @@ def meta():
         "temak": [{"elotag": e, "nev": n, "vsme": b} for e, n, b in kimenet.TEMAK],
         "fogalmak": kimenet.FOGALMAK,
         "ai": config.ai_beallitas(),
+        "megorzes_ora": float(os.environ.get("ESG_MEGORZES_ORA", "24")),
         "kerdoiv_sablon": config.kerdoiv_sablon_utvonal().name,
         "feltoltes_max_bajt": MAX_FELTOLTES,
     }
@@ -130,7 +140,17 @@ class FelulbiralasKeres(BaseModel):
 
 def _futtat(sid: str) -> dict:
     a = munkamenet.allapot(sid)
-    eredmeny = motor.futtat(str(munkamenet.ceg_mappa(sid)), a.get("valaszok") or {})
+    # A kézi módosítások a motorba kerülnek: az alapértékek javítása után a számított mezők újraszámolódnak.
+    valaszok = dict(a.get("valaszok") or {})
+    fb = a.get("felulbiralasok") or {}
+    if fb:
+        valaszok["_felulbiralas"] = {k: {"ertek": v["ertek"], "indok": v.get("megjegyzes", ""), "ido": v.get("ido", "")}
+                                     for k, v in fb.items()}
+    # AI csak a felhasználó kifejezett hozzájárulásával; munkamenetenkénti (titkosított) gyorsítótár és napló
+    ai = llm.AIKornyezet(cache_dir=munkamenet.ai_cache_mappa(sid))
+    with munkamenet.feldolgozo_mappa(sid) as mappa:  # privát ideiglenes mappa, a futás után azonnal törlődik
+        eredmeny = motor.futtat(str(mappa), valaszok, use_llm=bool(a.get("ai_hozzajarulas")), ai=ai)
+    a["adatkezelesi_naplo"] = (a.get("adatkezelesi_naplo") or []) + ai.naplo
     a["eredmeny"] = eredmeny
     munkamenet.allapot_ment(sid, a)
     return _valasz(sid, a)
@@ -146,6 +166,7 @@ def _valasz(sid: str, a: dict) -> dict:
             k["valasz"] = a["valaszok"][k["id"]]
     e["sid"] = sid
     kimenet.anomalia_mezok(e)
+    bonusz.kiegeszit(e, a)
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
     ref = referencia.osszevet(e)
     if ref and "hiba" in ref:
@@ -155,6 +176,8 @@ def _valasz(sid: str, a: dict) -> dict:
     e["feltoltes_figyelmeztetesek"] = a.get("figyelmeztetesek") or []
     e["osszefoglalo"] = osszefoglalo.keszit(e)
     e["ai_beallitas"] = config.ai_beallitas()
+    e["ai_hozzajarulas"] = a.get("ai_hozzajarulas")
+    e["adatkezelesi_naplo"] = a.get("adatkezelesi_naplo") or []
     return e
 
 
@@ -179,6 +202,7 @@ def valaszok(k: FeldolgozasKeres):
     a = munkamenet.allapot(k.sid)
     tiszta = munkamenet.valaszok_ertelmez(a, k.valaszok or {})  # érvénytelennél semmi nem mentődik
     a["valaszok"] = {**(a.get("valaszok") or {}), **tiszta}
+    a.pop("jovahagyas", None)
     munkamenet.allapot_ment(k.sid, a)
     return _futtat(k.sid)
 
@@ -197,8 +221,51 @@ def felulbiralas(k: FelulbiralasKeres):
             raise HibasKeres("Kérjük, írja le röviden, miért módosítja az értéket (ez kerül a forrás mellé).")
         fb[k.mezo] = {"ertek": munkamenet.ertek_ertelmez(mezo, k.ertek), "megjegyzes": k.megjegyzes.strip(),
                       "ido": datetime.now().isoformat(timespec="minutes")}
+    a.pop("jovahagyas", None)  # megváltozott érték → újra jóvá kell hagyni
     munkamenet.allapot_ment(k.sid, a)
-    return _valasz(k.sid, a)
+    return _futtat(k.sid)
+
+
+class HozzajarulasKeres(BaseModel):
+    sid: str
+    engedely: bool
+
+
+@app.post("/api/ai-hozzajarulas")
+def ai_hozzajarulas(k: HozzajarulasKeres):
+    """Az AI-kiolvasás engedélyezése / visszavonása – időbélyeggel rögzítve a munkamenetben."""
+    a = munkamenet.allapot(k.sid)
+    b = config.ai_beallitas()
+    if k.engedely:
+        if b["szolgaltato"] == "nincs":
+            raise HibasKeres("Nincs beállított AI-szolgáltató (LLM_BASE_URL, LLM_MODEL) – csak helyi szövegfelismerés érhető el.")
+        a["ai_hozzajarulas"] = {"ido": datetime.now().isoformat(timespec="seconds"), "host": b.get("host"),
+                                "modell": b.get("modell"), "szolgaltato": b["szolgaltato"],
+                                "mi": "csak a helyben ki nem olvasható szkennelt oldalak képe, a személyes/cégazonosító adatok kitakarásával"}
+    else:
+        a["ai_hozzajarulas"] = None
+    a.setdefault("adatkezelesi_naplo", []).append({
+        "ido": datetime.now().isoformat(timespec="seconds"), "host": b.get("host", ""), "modell": b.get("modell", ""),
+        "dokumentum": "", "mi": "hozzájárulás megadva" if k.engedely else "hozzájárulás visszavonva",
+        "bajt": 0, "sha256": [], "kuldve": False, "megjegyzes": ""})
+    munkamenet.allapot_ment(k.sid, a)
+    return {"ai_hozzajarulas": a["ai_hozzajarulas"], "adatkezelesi_naplo": a["adatkezelesi_naplo"]}
+
+
+@app.get("/api/naplo")
+def naplo(sid: str):
+    a = munkamenet.allapot(sid)
+    return {"ai_hozzajarulas": a.get("ai_hozzajarulas"), "adatkezelesi_naplo": a.get("adatkezelesi_naplo") or []}
+
+
+class TorlesKeres(BaseModel):
+    sid: str
+
+
+@app.post("/api/torles")
+def torles(k: TorlesKeres):
+    """Adataim végleges törlése: feltöltött fájlok, állapot, AI-gyorsítótár, napló."""
+    return {"torolve": munkamenet.torol(k.sid)}
 
 
 @app.get("/api/eredmeny")
@@ -257,3 +324,7 @@ def export_kerdoiv(sid: str, formatum: str = "pdf"):
         return _letoltes(dokumentumok.kerdoiv_xlsx(e), _fajlnev(e, "kerdoiv.xlsx"),
                          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     return _letoltes(dokumentumok.kerdoiv_pdf(e), _fajlnev(e, "kerdoiv.pdf"), "application/pdf")
+
+
+# Jóváhagyás és bónuszfunkciók (külön modulban)
+app.include_router(bonusz.router)

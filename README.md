@@ -36,30 +36,70 @@ A „Mintacég betöltése” gombbal egy kattintással kipróbálható a három
    mértékegység és állapot. A **„Honnan jön?”** gomb megmutatja a képletet és a forrásdokumentumok
    listáját a pontos szövegrészlettel. A gyanús tételek (hiányzó vagy helyesbítő számla, szokatlan
    mértékegység, kiugró érték, szkennelt dokumentum …) sárga kártyán, közérthető mondatban jelennek meg.
-   Bármely érték kézzel javítható – kötelező indoklással; a forrásnál „kézzel módosítva” jelölés látszik.
-4. **Letöltés** – PDF-jelentés, kérdőív (PDF/XLSX), gépi formátum (JSON/CSV).
+   Bármely érték kézzel javítható – kötelező indoklással; a forrásnál „kézzel módosítva – indok” jelölés látszik.
+   A javítás után **minden számított érték újraszámolódik** (pl. földgáz javítása → összes energia, Scope 1,
+   összes kibocsátás, kibocsátás-intenzitás); a számított mezők is felülírhatók, ezt külön jelöljük.
+4. **Jóváhagyás és letöltés** – a „Jóváhagyom az értékeket” gombbal a felelős jóváhagyja a számokat
+   (név és időpont a munkamenetben marad). A PDF-en „Jóváhagyva: <idő>” vagy „NINCS JÓVÁHAGYVA – tervezet”
+   felirat áll; bármilyen későbbi módosítás visszavonja a jóváhagyást. Letölthető: PDF-jelentés,
+   kérdőív (PDF/XLSX), gépi formátum (JSON/CSV), VSME-sablon (XLSX) és xBRL-JSON.
 
-## Adatvédelem és AI
+## Bónuszfunkciók
 
-- **Alapbeállításban nincs AI-hívás: minden adat a gépen marad.** A szöveges PDF-eket a
-  `pdfplumber`, a szkennelt képeket a helyben futó `tesseract` (magyar nyelvi csomag) olvassa.
-- A feltöltött fájlok a `./munka/<munkamenet>/` mappába kerülnek; adatbázis, felhő nincs.
-- Opcionálisan bekapcsolható egy OpenAI-kompatibilis modell a nehezen olvasható szkennelt
-  dokumentumokhoz (`.env`, lásd `.env.example`):
+| Funkció | Hol? | Mit csinál |
+|---|---|---|
+| **Fejlesztési javaslatok és kapcsolódó támogatások** | 3. lépés alja, PDF B2 („Jövőbeli kezdeményezések”) | A legnagyobb kibocsátási forrásokból 3–6 konkrét javaslat (ökovezetés −5% üzemanyag, hőszivattyú, tetőnapelem a fogyasztásból méretezve, LED, szelektív gyűjtés, környezetvédelmi szabályzat, visszaélés-bejelentési rendszer 50 fő felett). A becsült megtakarítást kód számolja, a képlet és a feltételezések látszanak. A támogatások csak általános kategóriák – konkrét pályázatnevet, összeget, határidőt nem írunk; ellenőrizze az aktuális pályázati kiírást. (`esg/javaslatok.py`) |
+| **Évről évre összehasonlítás, célok** | 3. lépés | Előző évi MKIK-ESG-2026 JSON (vagy saját korábbi export) feltöltése → táblázat: érték, előző év, változás %, nyíl (zöld/piros, ha jó/rossz irányba ment). Célok (pl. Scope 1+2 −10% 2027-ig) a munkamenetben, a PDF-ben is. Demó: `data/demo_elozo_ev/` (**FIKTÍV előző év – demó**), a „FIKTÍV előző év betöltése” gombbal. (`esg/elozo_ev.py`) |
+| **Tanácsadói nézet** | fejléc, „Tanácsadói nézet” gomb | Az ezen a gépen feldolgozott összes cég: cégnév, dátum, készültség %, nyitott kérdések, észrevételek száma, jóváhagyva-e; megnyitás és törlés. Csak helyben (`munka/` mappa). |
+| **EFRAG VSME digitális sablon / xBRL** | 4. lépés | XLSX: munkalap B1–B11-enként (adatpont-azonosító, megnevezés, érték, egység, forrás). xBRL-JSON (OIM-stílus): `documentInfo` + `facts`, `vsme:*` fogalmak, időszak 2025-01-01–2025-12-31, entitás = adószám. **Egyszerűsített, nem hivatalos taxonómia.** (`esg/vsme_export.py`) |
+| **NAV Online Számla import** | 3. lépés | NAV Online Számla XML-export (invoiceData / line: lineDescription, quantity, unitOfMeasure). A felismert energiatételek (gázolaj, benzin, földgáz, villamos energia, PB) bekerülnek a számításba, forrás: „NAV Online Számla: számlaszám, sor”. A PDF-számlákkal azonos számlaszámú tételeket kiszűrjük (nincs dupla számolás). Fiktív minta: `data/demo_nav/` (01-es céghez). NAV-fájl nélkül az eredmény változatlan. (`esg/nav.py`) |
+| **Saját kérdőívsablon munkamenetenként** | 4. lépés | JSON feltöltése: `{"kerdesek": [{"id": "K1", "kerdes": "…", "mezo": "E08", "mertekegyseg": "MWh", "terulet": "…"}]}`. A `mezo` az 54 MKIK-mező egyike; ha hiányzik, a `mezok.json` „kérdőív Kxx” hivatkozása alapján párosítunk. Globálisan továbbra is a `KERDOIV_SABLON` környezeti változóval cserélhető. |
 
-  | Változó | Jelentés |
-  |---|---|
-  | `LLM_BASE_URL` | pl. `http://ollama:11434/v1` (helyi Ollama) vagy EU-s szolgáltató végpontja |
-  | `LLM_MODEL` | a modell neve |
-  | `LLM_API_KEY` | API-kulcs (külső szolgáltatónál) |
-  | `KERDOIV_SABLON` | saját beszállítói kérdőív JSON-sablon (alapból a versenyváltozat). A kérdések a `mezok.json` „kérdőív Kxx” hivatkozásai alapján kapnak értéket; egy kérdéshez `"mezo": "E08"` kulccsal közvetlenül is megadható a mező |
+Az új végpontok: `POST /api/jovahagyas`, `POST /api/elozo_ev`, `POST /api/celok`, `GET /api/ugyfelek`,
+`DELETE /api/ugyfelek/{sid}`, `GET /api/export/vsme_xlsx`, `GET /api/export/xbrl`, `POST /api/nav`,
+`POST /api/kerdoiv_sablon` (`app/bonusz.py`). Tesztek: `tests/test_bonusz*.py`.
 
-- A felület jobb felső sarkában **mindig látszik, hová mehetnek az adatok**:
-  - zöld: *AI kikapcsolva – minden a gépen marad*
-  - kék: *Helyi modell* (pl. Ollama a `docker-compose.yml`-ben – megjegyzésben előkészítve)
-  - piros: *Külső AI-szolgáltató: <név> – a szkennelt dokumentum képe elhagyja a gépet*
-- A `tulajdonosi_valaszok.md` fájlt az eszköz soha nem olvassa (mintacég betöltésekor át sem másolja);
-  ezeket az információkat a 2. lépés kérdései kérik be.
+## Adatvédelem és biztonság
+
+Részletes, GDPR-szempontú leírás: [ADATVEDELEM.md](ADATVEDELEM.md).
+
+**Fenyegetési modell (röviden)**
+
+- *Adat harmadik félhez kerül* (AI-szolgáltató): alapból **nincs AI-hívás**; csak kifejezett, munkamenetenként
+  rögzített hozzájárulással (webes kapcsoló / CLI `--ai`), és akkor is csak a helyben ki nem olvasható szkennelt
+  oldalak **kitakart képe** megy ki – szöveg, Excel, HR-adat soha.
+- *Ellopott lemez / mentés / másik felhasználó a gépen*: feltöltött fájlok, állapot és AI-gyorsítótár
+  **AES-256-GCM-mel titkosítva**, mappák 0700, fájlok 0600; a kulcs a munka-mappán kívül.
+- *Rosszindulatú feltöltés*: útvonal-bejárás, abszolút út, szimlink, zip-slip, zip-bomba elutasítva; kiterjesztés-lista és tartalom-ellenőrzés (magic bytes).
+- *Hálózati támadó / böngésző*: alapból csak `127.0.0.1`-en figyel, szigorú CSP külső forrás nélkül, biztonsági fejlécek, `no-store`, opcionális jelszó.
+- *Túl hosszú tárolás*: automatikus törlés a megőrzési idő után, „Adataim végleges törlése” gomb.
+
+| Mit | Hogyan védjük |
+|---|---|
+| AI-hívás | alapból ki; hozzájárulás időbélyeggel; `esg/maszk.py` kitakarja a vevő/ügyfél nevét, címét, székhelyet, felhasználási helyet, adószámot, POD-ot, mérő gyári számát, ügyfél-/szerződésszámot, bankszámlát/IBAN-t, e-mailt, telefont (a rendszám marad, mert a flotta-egyeztetéshez kell); ha a kitakarás nem sikerül, **nem küldünk semmit** |
+| Adatkezelési napló | minden külső hívás: idő, szolgáltató, modell, dokumentum neve, „maszkolt oldalkép”, bájtméret, SHA-256 ujjlenyomat – tartalom soha; látszik a felületen és a PDF-jelentésben |
+| Tárolás | `esg/titkositas.py` (AES-256-GCM); kulcs: `ESG_KULCS` vagy automatikusan `./kulcs/esg.kulcs` (0600, git- és docker-ignore); feldolgozás privát ideiglenes mappában, ami a futás után azonnal törlődik |
+| AI-gyorsítótár | munkamenetenként, titkosítva, a munkamenettel együtt törlődik (CLI: `munka/.ai_cache`, titkosítva) |
+| Megőrzés | `ESG_MEGORZES_ORA` (alapból 24 óra), indításkor és félóránként takarít; `/api/torles` |
+| Munkamenet-azonosító | 128 bites véletlen, szigorú regex (`^[a-f0-9]{32}$`) |
+| Feltöltés | max. 2000 fájl, 50 MB/fájl, ZIP kibontva max. 500 MB; engedett: pdf, jpg/jpeg/png/tif/tiff/webp, xlsx/xlsm, json, xml, csv |
+| Web | `app/biztonsag.py`: CSP `default-src 'self'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy`, `Cache-Control: no-store` (API, letöltések); `ESG_JELSZO` → HTTP Basic jelszó; Docker: `127.0.0.1:8000` |
+
+**AI-beállítás** (`.env`):
+
+| Változó | Jelentés |
+|---|---|
+| `LLM_BASE_URL` | pl. `http://ollama:11434/v1` (helyi Ollama) vagy EU-s szolgáltató végpontja |
+| `LLM_MODEL` | a modell neve |
+| `LLM_API_KEY` | API-kulcs (külső szolgáltatónál) |
+| `ESG_KULCS` | 32 bájtos titkosítási kulcs (hex/base64); ha nincs, automatikusan generálódik |
+| `ESG_MEGORZES_ORA` | megőrzési idő órában (alapból 24) |
+| `ESG_JELSZO` | ha meg van adva, a felület jelszót kér |
+| `KERDOIV_SABLON` | saját beszállítói kérdőív JSON-sablon (alapból a versenyváltozat) |
+
+Parancssorban az AI csak `--ai` kapcsolóval használható (figyelmeztetést ír ki); a `rejtett_ceg.sh` ezt
+használja (kikapcsolás: `ESG_AI=0 ./rejtett_ceg.sh <mappa>`). A `tulajdonosi_valaszok.md` fájlt az eszköz soha nem olvassa.
+Az eszköz mesterséges intelligenciát használ, az eredmény nem szakértői tanácsadás – ez a felületen és minden exportban szerepel.
 
 ## Futtatás Docker nélkül
 

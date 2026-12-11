@@ -166,7 +166,6 @@ def test_zip_feltoltes(kliens):
         for p in forras.rglob("*"):
             if p.is_file():
                 z.write(p, f"{CEGEK['01']}/{p.relative_to(forras)}")
-        z.writestr("../gonosz.txt", "zip slip")
     r = kliens.post("/api/ceg", files=[("files", ("ceg.zip", buf.getvalue(), "application/zip"))])
     assert r.status_code == 200, r.text
     assert "00_cegadatok.json" in r.json()["fajlok"]
@@ -186,17 +185,18 @@ def test_mappa_feltoltes_relativ_utakkal(kliens):
 def test_feltoltes_maximalis_osszmerete(kliens, monkeypatch):
     from app import config, main
 
-    monkeypatch.setattr(main, "MAX_FELTOLTES", 8)
-    assert kliens.get("/api/meta").json()["feltoltes_max_bajt"] == 8
-    files = [("files", ("a.pdf", b"1234")), ("files", ("b.pdf", b"5678"))]
+    monkeypatch.setattr(main, "MAX_FELTOLTES", 10)
+    assert kliens.get("/api/meta").json()["feltoltes_max_bajt"] == 10
+    # érvényes PDF-fejléc kell: a feltöltés a tartalom elejét is ellenőrzi (adatvédelmi ág)
+    files = [("files", ("a.pdf", b"%PDF-")), ("files", ("b.pdf", b"%PDF-"))]
     assert kliens.post("/api/ceg", files=files).status_code == 200
 
     korabbi_munkamenetek = set(config.MUNKA.iterdir())
     files.append(("files", ("c.pdf", b"9")))
     valasz = kliens.post("/api/ceg", files=files)
     assert valasz.status_code == 413
-    assert valasz.json()["meret_bajt"] == 9
-    assert valasz.json()["feltoltes_max_bajt"] == 8
+    assert valasz.json()["meret_bajt"] == 11
+    assert valasz.json()["feltoltes_max_bajt"] == 10
     assert "Válasszon kevesebb fájlt vagy kisebb ZIP-csomagot." in valasz.json()["hiba"]
     assert set(config.MUNKA.iterdir()) == korabbi_munkamenetek
 

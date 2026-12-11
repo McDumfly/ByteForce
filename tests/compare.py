@@ -9,7 +9,7 @@ def ok(m, v, r):
         return abs(v - r) <= 0.5 * 10 ** (-m["tizedes"]) + 1e-12
     return v == r
 def check(cid):
-    res = run(C / "mintacegek" / CEGEK[cid], json.load(open(f"tests/valaszok/{cid}.json")))
+    res = run(C / "mintacegek" / CEGEK[cid], json.load(open(f"tests/valaszok/{cid}.json")), use_llm=True)  # a 03 szkennelt kivonatához AI kell (gyorsítótárból)
     ref = json.load(open(C / "fejlesztesi_referencia" / f"{CEGEK[cid]}_referencia.json"))
     got = res["kimenet"]["ertekek"]; w = tot = 0; bad = []
     for m in MEZOK["mezok"]:
