@@ -190,7 +190,11 @@ async def nav_feltoltes(sid: str = Form(...), file: UploadFile = File(...)):
         tetelek = nav.nav_tetelek(tartalom)
     except ValueError as ex:
         raise HibasKeres(f"Nem NAV Online Számla XML: {ex}") from ex
-    nev = munkamenet.biztonsagos_ut(file.filename or "nav_export.xml")
+    return _nav_ment(sid, file.filename or "nav_export.xml", tartalom, len(tetelek))
+
+
+def _nav_ment(sid: str, fajlnev: str, tartalom: bytes, db: int, extra: dict | None = None) -> dict:
+    nev = munkamenet.biztonsagos_ut(fajlnev)
     cel = PurePosixPath("nav") / (nev.name if nev else "nav_export.xml")
     if cel.suffix.lower() != ".xml":
         cel = cel.with_suffix(".xml")
@@ -201,8 +205,52 @@ async def nav_feltoltes(sid: str = Form(...), file: UploadFile = File(...)):
     a.pop("jovahagyas", None)
     munkamenet.allapot_ment(sid, a)
     e = _main()._futtat(sid)
-    e["nav_import"] = {"fajl": cel.name, "energia_tetelek": len(tetelek)}
+    e["nav_import"] = {"fajl": cel.name, "energia_tetelek": db, **(extra or {})}
     return e
+
+
+@router.get("/api/nav/beallitas")
+def nav_beallitas():
+    """Van-e a szerveren előre beállított NAV technikai felhasználó (.env.nav / környezeti változó)."""
+    from esg import nav_api
+    try:
+        f = nav_api.NavFiok.kornyezetbol()
+    except ValueError:
+        f = None
+    return {"beallitva": bool(f), "kornyezet": f.env if f else None}
+
+
+@router.post("/api/nav/lekeres")
+async def nav_lekeres(sid: str = Form(...), tol: str = Form(...), ig: str = Form(...),
+                      irany: str = Form("INBOUND"), login: str | None = Form(None),
+                      password: str | None = Form(None), sign_key: str | None = Form(None),
+                      tax_number: str | None = Form(None), env: str | None = Form(None)):
+    """Élő NAV Online Számla lekérdezés (csak olvasás). A belépési adatokat nem mentjük el."""
+    import asyncio
+    from datetime import date
+
+    from esg import nav, nav_api
+    try:
+        if login:
+            fiok = nav_api.NavFiok(login=login, password=password or "", sign_key=sign_key or "",
+                                   tax_number=tax_number or "", env=env or "test")
+        else:
+            fiok = nav_api.NavFiok.kornyezetbol()
+        if not fiok:
+            raise HibasKeres("Adja meg a NAV technikai felhasználó adatait.")
+        d_tol, d_ig = date.fromisoformat(tol), date.fromisoformat(ig)
+        if (d_ig - d_tol).days > 400:
+            raise HibasKeres("Legfeljebb kb. egy évet kérjen le egyszerre.")
+        iranyok = tuple(x for x in (i.strip().upper() for i in irany.split(",")) if x in ("INBOUND", "OUTBOUND"))
+        xml, ossz = await asyncio.to_thread(nav_api.letoltes, fiok, d_tol, d_ig, iranyok or ("INBOUND",))
+    except nav_api.NavHiba as ex:
+        raise HibasKeres(str(ex)) from ex
+    except ValueError as ex:
+        raise HibasKeres(str(ex)) from ex
+    tetelek = nav.nav_tetelek(xml)
+    return _nav_ment(sid, f"nav_api_{tol}_{ig}.xml", xml, len(tetelek),
+                     {"elo": True, "szamlak": ossz["letoltve"], "hibak": ossz["hibak"][:10],
+                      "kornyezet": ossz["kornyezet"]})
 
 
 @router.post("/api/kerdoiv_sablon")
