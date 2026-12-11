@@ -36,8 +36,28 @@ A „Mintacég betöltése” gombbal egy kattintással kipróbálható a három
    mértékegység és állapot. A **„Honnan jön?”** gomb megmutatja a képletet és a forrásdokumentumok
    listáját a pontos szövegrészlettel. A gyanús tételek (hiányzó vagy helyesbítő számla, szokatlan
    mértékegység, kiugró érték, szkennelt dokumentum …) sárga kártyán, közérthető mondatban jelennek meg.
-   Bármely érték kézzel javítható – kötelező indoklással; a forrásnál „kézzel módosítva” jelölés látszik.
-4. **Letöltés** – PDF-jelentés, kérdőív (PDF/XLSX), gépi formátum (JSON/CSV).
+   Bármely érték kézzel javítható – kötelező indoklással; a forrásnál „kézzel módosítva – indok” jelölés látszik.
+   A javítás után **minden számított érték újraszámolódik** (pl. földgáz javítása → összes energia, Scope 1,
+   összes kibocsátás, kibocsátás-intenzitás); a számított mezők is felülírhatók, ezt külön jelöljük.
+4. **Jóváhagyás és letöltés** – a „Jóváhagyom az értékeket” gombbal a felelős jóváhagyja a számokat
+   (név és időpont a munkamenetben marad). A PDF-en „Jóváhagyva: <idő>” vagy „NINCS JÓVÁHAGYVA – tervezet”
+   felirat áll; bármilyen későbbi módosítás visszavonja a jóváhagyást. Letölthető: PDF-jelentés,
+   kérdőív (PDF/XLSX), gépi formátum (JSON/CSV), VSME-sablon (XLSX) és xBRL-JSON.
+
+## Bónuszfunkciók
+
+| Funkció | Hol? | Mit csinál |
+|---|---|---|
+| **Fejlesztési javaslatok és kapcsolódó támogatások** | 3. lépés alja, PDF B2 („Jövőbeli kezdeményezések”) | A legnagyobb kibocsátási forrásokból 3–6 konkrét javaslat (ökovezetés −5% üzemanyag, hőszivattyú, tetőnapelem a fogyasztásból méretezve, LED, szelektív gyűjtés, környezetvédelmi szabályzat, visszaélés-bejelentési rendszer 50 fő felett). A becsült megtakarítást kód számolja, a képlet és a feltételezések látszanak. A támogatások csak általános kategóriák – konkrét pályázatnevet, összeget, határidőt nem írunk; ellenőrizze az aktuális pályázati kiírást. (`esg/javaslatok.py`) |
+| **Évről évre összehasonlítás, célok** | 3. lépés | Előző évi MKIK-ESG-2026 JSON (vagy saját korábbi export) feltöltése → táblázat: érték, előző év, változás %, nyíl (zöld/piros, ha jó/rossz irányba ment). Célok (pl. Scope 1+2 −10% 2027-ig) a munkamenetben, a PDF-ben is. Demó: `data/demo_elozo_ev/` (**FIKTÍV előző év – demó**), a „FIKTÍV előző év betöltése” gombbal. (`esg/elozo_ev.py`) |
+| **Tanácsadói nézet** | fejléc, „Tanácsadói nézet” gomb | Az ezen a gépen feldolgozott összes cég: cégnév, dátum, készültség %, nyitott kérdések, észrevételek száma, jóváhagyva-e; megnyitás és törlés. Csak helyben (`munka/` mappa). |
+| **EFRAG VSME digitális sablon / xBRL** | 4. lépés | XLSX: munkalap B1–B11-enként (adatpont-azonosító, megnevezés, érték, egység, forrás). xBRL-JSON (OIM-stílus): `documentInfo` + `facts`, `vsme:*` fogalmak, időszak 2025-01-01–2025-12-31, entitás = adószám. **Egyszerűsített, nem hivatalos taxonómia.** (`esg/vsme_export.py`) |
+| **NAV Online Számla import** | 3. lépés | NAV Online Számla XML-export (invoiceData / line: lineDescription, quantity, unitOfMeasure). A felismert energiatételek (gázolaj, benzin, földgáz, villamos energia, PB) bekerülnek a számításba, forrás: „NAV Online Számla: számlaszám, sor”. A PDF-számlákkal azonos számlaszámú tételeket kiszűrjük (nincs dupla számolás). Fiktív minta: `data/demo_nav/` (01-es céghez). NAV-fájl nélkül az eredmény változatlan. (`esg/nav.py`) |
+| **Saját kérdőívsablon munkamenetenként** | 4. lépés | JSON feltöltése: `{"kerdesek": [{"id": "K1", "kerdes": "…", "mezo": "E08", "mertekegyseg": "MWh", "terulet": "…"}]}`. A `mezo` az 54 MKIK-mező egyike; ha hiányzik, a `mezok.json` „kérdőív Kxx” hivatkozása alapján párosítunk. Globálisan továbbra is a `KERDOIV_SABLON` környezeti változóval cserélhető. |
+
+Az új végpontok: `POST /api/jovahagyas`, `POST /api/elozo_ev`, `POST /api/celok`, `GET /api/ugyfelek`,
+`DELETE /api/ugyfelek/{sid}`, `GET /api/export/vsme_xlsx`, `GET /api/export/xbrl`, `POST /api/nav`,
+`POST /api/kerdoiv_sablon` (`app/bonusz.py`). Tesztek: `tests/test_bonusz*.py`.
 
 ## Adatvédelem és AI
 
