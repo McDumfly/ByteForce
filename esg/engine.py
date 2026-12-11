@@ -50,7 +50,14 @@ ANOMALIA_LEIRAS = {
     "MERTEKEGYSEG_TONNA": "Hulladéktétel tonnában – egységesen tonnában összesítettük.",
     "MERTEKEGYSEG_DARAB_KG": "PB-gázt palackban (darab) számlázták – darab × 11,5 kg-mal számoltunk.",
     "MINIMALBER_ALATT": "Van munkavállaló, akinek az alapbére a (munkaidővel arányos) minimálbér alatt van.",
+    # saját ellenőrzések (nem részei a verseny anomália-katalógusának, a gépi kimenetbe nem kerülnek)
+    "DUPLIKALT_SZAMLA": "Ugyanaz a számla többször szerepel a feltöltésben – csak egyszer számoltuk.",
+    "ATFEDO_IDOSZAK": "Két számla időszaka átfedi egymást ugyanazon a mérőn – a fogyasztás duplán számolódhat, kérjük, ellenőrizze.",
+    "HELYESBITO_ELLENTMONDAS": "Ugyanarra a számlára több, egymásnak ellentmondó helyesbítő érkezett – a legutolsót vettük figyelembe, kérjük, ellenőrizze.",
+    "MERO_AZONOSITO_NELKUL": "A hiányzó hónapot mérőállásból pótoltuk, de a számlákon nincs mérőazonosító – feltételeztük, hogy ugyanarról a mérőről van szó.",
 }
+# a verseny anomália-katalógusa (a gépi kimenetbe csak ezek kerülnek)
+KATALOGUS_ANOMALIAK = {a["kod"] for a in MEZOK.get("anomalia_kodok", [])} or set(list(ANOMALIA_LEIRAS)[:12])
 
 KERDESEK = [
     ("T03", ["T03"], "Van védett természeti terület (pl. Natura 2000) a telephelytől 1 km-en belül?", "igen_nem", None),
@@ -144,8 +151,9 @@ def utility(docs: list[Doc], tip: str, ctx: Ctx, field: str, answers: dict, egys
             if d.szkennelt and not got:
                 ctx.warn[field] = f"A szkennelt számlát nem sikerült kiolvasni: {d.rel} – adja meg kézzel, vagy kapcsolja be az AI-kiolvasást."
             items += got
+    items = _duplikatumok_ki(items, ctx, field)
     # helyesbítők: az eredeti számla mennyisége helyett a helyes
-    corr = {t.helyesbitett: t for t in items if t.extra.get("helyesbito")}
+    corr = _helyesbitok(items, ctx, field)
     final: list[Tetel] = []
     for t in items:
         if t.extra.get("helyesbito"):
@@ -183,15 +191,29 @@ def utility(docs: list[Doc], tip: str, ctx: Ctx, field: str, answers: dict, egys
         ctx.s(field, t.doc, note, round(v, 6), egyseg_out)
         series.append({"t": t, "v": v, "q": q})
 
-    # hiányzó hónap(ok) – havi számlázásnál
-    monthly = sum(1 for t in final if t.kezdet and t.veg and (t.veg - t.kezdet).days <= 35) >= 6
-    quarterly = not monthly and len(final) >= 2
+    csoportok = _merok_szerint(final)
+    _atfedesek(csoportok, ctx, field)
+
+    # hiányzó hónap(ok) – mérőnként (több mérőnél mindegyiknek teljes évet kell lefednie)
     if final:
-        cov = _months_covered(final)
-        missing = [m for m in range(1, 13) if m not in cov]
+        missing: list[int] = []
+        hianyok = []
+        for mero, tetelek in csoportok.items():
+            cov = _months_covered(tetelek)
+            m_hiany = [m for m in range(1, 13) if m not in cov]
+            if m_hiany:
+                hianyok.append((mero, tetelek, m_hiany))
+                missing += [m for m in m_hiany if m not in missing]
+        missing.sort()
         if missing:
             ctx.a("HIANYZO_SZAMLA", f"{tip}: {', '.join(str(m) + '. hó' for m in missing)}")
-            filled = _fill_missing(final, missing, ctx, field, tip, egyseg_out)
+            filled = 0.0
+            for mero, tetelek, m_hiany in hianyok:
+                f = _fill_missing(tetelek, m_hiany, ctx, field, tip, egyseg_out, mero)
+                if f is None:
+                    filled = None
+                    break
+                filled += f
             if filled is not None:
                 total += filled
             else:
@@ -235,8 +257,78 @@ def _havi(series: list[dict], osszes: float) -> list[dict]:
     return [{"ho": i + 1, "ertek": round(ho[i], 3), "potolt": not van[i]} for i in range(12)]
 
 
-def _fill_missing(final: list[Tetel], missing: list[int], ctx: Ctx, field: str, tip: str, egyseg_out: str):
-    """Hiányzó hónap pótlása a szomszédos számlák mérőállásaiból (modszertan.md)."""
+def _duplikatumok_ki(items: list[Tetel], ctx: Ctx, field: str) -> list[Tetel]:
+    """Ugyanaz a számla többször (azonos sorszám, vagy sorszám nélkül azonos időszak + mennyiség + mérő): csak egyszer számít."""
+    marad: list[Tetel] = []
+    lattuk: dict[tuple, Tetel] = {}
+    for t in items:
+        if t.szamlaszam:
+            kulcs = ("sz", t.szamlaszam, bool(t.extra.get("helyesbito")))
+        else:
+            kulcs = ("x", t.kezdet, t.veg, round(t.mennyiseg or 0, 6), t.egyseg, t.extra.get("mero", ""))
+        if kulcs in lattuk:
+            elso = lattuk[kulcs]
+            if t.doc != elso.doc:
+                ctx.a("DUPLIKALT_SZAMLA", t.doc)
+                ctx.s(field, t.doc, f"Ismétlődő számla ({t.szamlaszam or t.reszlet}) – már szerepel: {elso.doc}; nem adtuk hozzá még egyszer")
+            continue
+        lattuk[kulcs] = t
+        marad.append(t)
+    return marad
+
+
+def _helyesbitok(items: list[Tetel], ctx: Ctx, field: str) -> dict[str, Tetel]:
+    """Eredeti sorszám → helyesbítő. Ha egy számlára több, eltérő mennyiségű helyesbítő jött, a legutolsó (legnagyobb sorszámú) számít, és jelezzük."""
+    csop: dict[str, list[Tetel]] = defaultdict(list)
+    for t in items:
+        if t.extra.get("helyesbito"):
+            csop[t.helyesbitett].append(t)
+    corr = {}
+    for eredeti, ts in csop.items():
+        ts = sorted(ts, key=lambda x: (x.szamlaszam, x.doc))
+        corr[eredeti] = ts[-1]
+        if len({round(x.mennyiseg or 0, 6) for x in ts}) > 1:
+            for x in ts:
+                ctx.a("HELYESBITO_ELLENTMONDAS", x.doc)
+            ctx.warn[field] = (f"A(z) {eredeti or 'egy'} számlára {len(ts)} eltérő helyesbítő érkezett "
+                               f"({', '.join(x.doc for x in ts)}) – a legutolsót ({ts[-1].doc}) vettük figyelembe, ellenőrizze.")
+            for x in ts[:-1]:
+                ctx.s(field, x.doc, f"Korábbi helyesbítő ({x.reszlet}) – egy későbbi felülírja, nem számoltuk")
+    return corr
+
+
+def _merok_szerint(final: list[Tetel]) -> dict[str, list[Tetel]]:
+    """Tételek mérőnként. Azonosító nélküli tétel az egyetlen ismert mérőhöz kerül; ha nincs azonosító, egy csoport."""
+    ismert = {t.extra.get("mero", "") for t in final} - {""}
+    csop: dict[str, list[Tetel]] = defaultdict(list)
+    for t in final:
+        m = t.extra.get("mero", "") or (next(iter(ismert)) if len(ismert) == 1 else "")
+        csop[m].append(t)
+    return dict(csop)
+
+
+def _atfedesek(csoportok: dict[str, list[Tetel]], ctx: Ctx, field: str) -> None:
+    """Ugyanazon mérő két számlájának időszaka átfedi egymást → a fogyasztás duplán számolódhat (jelzés, nem javítjuk)."""
+    for mero, ts in csoportok.items():
+        ts = sorted((t for t in ts if t.kezdet and t.veg), key=lambda t: (t.kezdet, t.veg))
+        for i, a in enumerate(ts):
+            for b in ts[i + 1:]:
+                if b.kezdet > a.veg:
+                    break
+                k, v = max(a.kezdet, b.kezdet), min(a.veg, b.veg)
+                napok = (v - k).days + 1
+                # 1 nap közös határnap (pl. 01.31.–01.31.) még nem átfedés
+                if napok > 1:
+                    ctx.a("ATFEDO_IDOSZAK", a.doc)
+                    ctx.a("ATFEDO_IDOSZAK", b.doc)
+                    ctx.warn[field] = (f"Átfedő számlázási időszak ({napok} nap): {a.doc} és {b.doc}"
+                                       + (f" (mérő: {mero})" if mero else "") + " – ellenőrizze, nem számlázták-e kétszer.")
+
+
+def _fill_missing(final: list[Tetel], missing: list[int], ctx: Ctx, field: str, tip: str, egyseg_out: str, mero: str = ""):
+    """Hiányzó hónap pótlása ugyanannak a mérőnek a szomszédos számláiból (modszertan.md)."""
+    if missing and not mero and any(t.nyito is not None for t in final):
+        ctx.a("MERO_AZONOSITO_NELKUL", f"{tip}: {', '.join(str(m) + '. hó' for m in missing)}")
     added = 0.0
     for m in missing:
         start = date(TARGYEV, m, 1)
@@ -257,7 +349,7 @@ def _fill_missing(final: list[Tetel], missing: list[int], ctx: Ctx, field: str, 
             diff = diff * sum(ratios) / len(ratios)
         added += diff
         ctx.s(field, f"{p.doc} + {n.doc}",
-              f"Hiányzó {m}. havi számla pótolva a mérőállásokból: {fmt_hu(n.nyito, 0)} (következő nyitó) − {fmt_hu(p.zaro, 0)} (előző záró) = {fmt_hu(diff, 0)} {egyseg_out}",
+              f"Hiányzó {m}. havi számla pótolva a mérőállásokból{f' (mérő: {mero})' if mero else ' (mérőazonosító nélkül)'}: {fmt_hu(n.nyito, 0)} (következő nyitó) − {fmt_hu(p.zaro, 0)} (előző záró) = {fmt_hu(diff, 0)} {egyseg_out}",
               diff, egyseg_out)
     return added
 
@@ -868,7 +960,7 @@ def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: 
         "anomaliak": anomaliak,
         "kerdesek": ctx.kerdesek,
         "dokumentumok": [{"dokumentum": d.rel, "tipus": d.tipus, "feldolgozas": d.feldolgozas, "szkennelt": d.szkennelt} for d in docs],
-        "kimenet": {"formatum": "MKIK-ESG-2026", "ceg": azon, "ertekek": ertekek, "anomaliak": sorted(ctx.anom.keys()), "forrasok": forrasok},
+        "kimenet": {"formatum": "MKIK-ESG-2026", "ceg": azon, "ertekek": ertekek, "anomaliak": sorted(k for k in ctx.anom if k in KATALOGUS_ANOMALIAK), "forrasok": forrasok},
         "ai": llm.status(used=use_llm),
         "elemzes": ctx.elemzes,
     }

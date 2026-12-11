@@ -53,6 +53,16 @@ def _meter(text: str) -> tuple[float | None, float | None]:
     return (num(a.group(1)) if a else None, num(b.group(1)) if b else None)
 
 
+def _mero(text: str) -> str:
+    """A mérő / fogyasztási hely azonosítója: POD, mérő gyári száma, vagy a felhasználási hely címe."""
+    for minta in (r"POD azonosító\s+(\S+)", r"Mérő gyári száma\s+(\S+)", r"Mérő(?:azonosító| azonosító)\s*:?\s+(\S+)",
+                  r"Felhasználási hely\s+(.+)"):
+        m = _find(minta, text)
+        if m:
+            return m.group(1).strip()
+    return ""
+
+
 def _zold(text: str) -> bool:
     t = _norm(text)
     return ("szarmazasi garancia" in t or "zoldaram" in t or "megujulo forrasbol" in t) and "nem" not in t[
@@ -72,12 +82,14 @@ def parse_utility(doc: Doc) -> list[Tetel]:
     if hm:
         helyesbitett = hm.group(1)
     nyito, zaro = _meter(t)
+    mero = _mero(t)
     tip = doc.tipus
     out: list[Tetel] = []
 
     def mk(q, unit, line, **kw):
+        extra = {**kw.pop("extra", {}), "mero": mero}
         out.append(
-            Tetel(doc.rel, tip, q, unit, line, kezdet, veg, szsz, helyesbitett, nyito, zaro, zold=_zold(t), **kw)
+            Tetel(doc.rel, tip, q, unit, line, kezdet, veg, szsz, helyesbitett, nyito, zaro, zold=_zold(t), extra=extra, **kw)
         )
 
     if is_corr:
