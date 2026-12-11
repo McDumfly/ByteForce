@@ -9,3 +9,4 @@ kimenet_0*.csv
 reszletes_0*.json
 valaszok_04.json
 kulcs/
+.DS_Store
