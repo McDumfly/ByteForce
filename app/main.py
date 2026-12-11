@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import config, dokumentumok, kimenet, motor, munkamenet, referencia
+from . import benchmark, config, dokumentumok, kimenet, motor, munkamenet, osszefoglalo, referencia
 from .munkamenet import HibasKeres, HibasValaszok
 
 log = logging.getLogger("esg.app")
@@ -134,6 +134,7 @@ def _valasz(sid: str, a: dict) -> dict:
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
     e["referencia"] = referencia.osszevet(e)
     e["feltoltes_figyelmeztetesek"] = a.get("figyelmeztetesek") or []
+    e["osszefoglalo"] = osszefoglalo.keszit(e)
     e["ai_beallitas"] = config.ai_beallitas()
     return e
 
@@ -184,6 +185,15 @@ def felulbiralas(k: FelulbiralasKeres):
 @app.get("/api/eredmeny")
 def eredmeny(sid: str):
     return _valasz(sid, munkamenet.allapot(sid))
+
+
+@app.get("/api/benchmark")
+def benchmark_lekeres(sid: str):
+    """Ágazati összevetés élő Eurostat-adatból (csak az ágazatkód megy ki, cégadat nem)."""
+    try:
+        return benchmark.keszit(_valasz(sid, munkamenet.allapot(sid)))
+    except benchmark.BenchmarkHiba as e:
+        return JSONResponse({"hiba": str(e)}, status_code=503)
 
 
 # --------------------------------------------------------------------------

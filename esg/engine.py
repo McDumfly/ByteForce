@@ -9,7 +9,7 @@ import json
 import os
 import re
 import statistics
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date
 from pathlib import Path
 
@@ -330,6 +330,26 @@ def _cegadatok(base: Path) -> dict:
         if "cegadat" in p.name.lower():
             return json.loads(p.read_text(encoding="utf-8"))
     return {}
+
+
+_VEVO_SOR = re.compile(r"^\s*(?:Vevő|Ügyfél|Vevő neve|Felhasználó)\s*:?\s+(.+?)\s*$", re.M)
+
+
+def _cegnev_szamlakbol(docs) -> dict:
+    """A számlák/kivonatok „Vevő” / „Ügyfél” sorából a leggyakoribb cégnév (a cím levágva)."""
+    nevek: Counter = Counter()
+    for d in docs:
+        if not d.text or not d.rel.replace("\\", "/").lower().startswith("szamlak/"):
+            continue
+        m = _VEVO_SOR.search(d.text)
+        if m:
+            nev = re.split(r",\s*\d{4}\s", m.group(1))[0].strip(" ,;")
+            if nev:
+                nevek[nev] += 1
+    if not nevek:
+        return {}
+    nev, db = nevek.most_common(1)[0]
+    return {"cegnev": nev, "szamlak": db}
 
 
 def _azonosito(base: Path, ceg: dict) -> str:
@@ -790,8 +810,10 @@ def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: 
                       "ertek": v, "keplet": ctx.keplet.get(fid, ""), "forrasok": srcs, "allapot": allapot,
                       "megjegyzes": ctx.warn.get(fid, "")})
     anomaliak = [{"kod": k, "leiras": ANOMALIA_LEIRAS.get(k, k), "dokumentum": "; ".join(x for x in v if x)} for k, v in ctx.anom.items()]
+    szamlakbol = _cegnev_szamlakbol(docs)
     return {
-        "ceg": {"azonosito": azon, "cegnev": ceg.get("cegnev", base.name), "arbevetel_mft": num(ceg.get("netto_arbevetel_mft")), "adatok": ceg},
+        "ceg": {"azonosito": azon, "cegnev": ceg.get("cegnev") or szamlakbol.get("cegnev") or base.name,
+                "szamlak_szerint": szamlakbol, "arbevetel_mft": num(ceg.get("netto_arbevetel_mft")), "adatok": ceg},
         "mezok": mezok,
         "anomaliak": anomaliak,
         "kerdesek": ctx.kerdesek,

@@ -202,6 +202,8 @@ def repair_ocr_fuel_line(doc: Doc, l: str) -> Tetel | None:
             continue
         q = int(qd) / 100
         for pdig in {pg, pg[:-1] if pg.endswith("1") else pg}:
+            if not pdig:
+                continue
             p = int(pdig) / 100
             a = int(ag)
             if abs(q * p - a) <= q * 0.006 + 1.0 and 150 <= p <= 1200 and 0.5 <= q <= 1500:

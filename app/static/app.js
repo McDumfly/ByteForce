@@ -330,6 +330,84 @@ function rajzolReferencia() {
   if (kapcsolo) kapcsolo.addEventListener("change", () => { A.csakElteres = kapcsolo.checked; rajzolEllenorzes(); });
 }
 
+// „Mit jelent ez nekem?” – szabályalapú, közérthető összefoglaló (app/osszefoglalo.py)
+const MJ_STILUS = {
+  fo: ["bg-emerald-50 border-emerald-400", "🎯"],
+  figyel: ["bg-amber-50 border-amber-300", "⚠"],
+  tipp: ["bg-sky-50 border-sky-300", "💡"],
+  jo: ["bg-white border-emerald-200", "✓"],
+  info: ["bg-white border-slate-200", "ⓘ"],
+};
+function mitJelentHtml(o) {
+  if (!o || !(o.pontok || []).length) return "";
+  return `<div class="bg-white rounded-2xl border-2 border-emerald-600 p-5 shadow-sm">
+    <h3 class="text-xl font-bold text-emerald-800 mb-3">${esc(o.cim)}</h3>
+    <div class="grid md:grid-cols-2 gap-3">${o.pontok.map((p) => {
+      const [osztaly, ikon] = MJ_STILUS[p.tipus] || MJ_STILUS.info;
+      return `<div class="p-4 rounded-xl border-2 ${osztaly} ${p.tipus === "fo" ? "md:col-span-2" : ""}">
+        <p class="font-semibold">${ikon} ${esc(p.cim)}</p>
+        <p class="mt-1 ${p.tipus === "fo" ? "text-lg" : ""}">${esc(p.szoveg)}</p>
+        ${(p.mezok || []).length ? `<p class="text-xs text-slate-500 mt-2">Alapja: ${p.mezok.map(esc).join(", ")}</p>` : ""}
+      </div>`;
+    }).join("")}</div>
+    <p class="text-xs text-slate-500 mt-3">${esc(o.megjegyzes)}</p></div>`;
+}
+
+// Ágazati benchmark – élő Eurostat-adat, jelzőlámpával (app/benchmark.py)
+const LAMPA = {
+  zold: ["bg-emerald-500", "text-emerald-800", "Átlag alatt"],
+  sarga: ["bg-amber-400", "text-amber-800", "Átlag körül"],
+  piros: ["bg-red-500", "text-red-800", "Átlag felett"],
+};
+function lampaHtml(aktiv) {
+  return `<div class="flex flex-col gap-1 bg-slate-800 rounded-xl p-2" aria-label="${esc(LAMPA[aktiv][2])}">${["piros", "sarga", "zold"].map((s) =>
+    `<span class="block w-5 h-5 rounded-full ${s === aktiv ? LAMPA[s][0] + " ring-2 ring-white" : "bg-slate-600"}"></span>`).join("")}</div>`;
+}
+function savHtml(m) {
+  // 0 … 2× ágazati átlag skála; a függőleges vonal az átlag
+  const poz = Math.min(m.arany / 2, 1) * 100;
+  return `<div class="relative h-3 rounded-full mt-3" style="background:linear-gradient(90deg,#10b981 0%,#10b981 40%,#fbbf24 40%,#fbbf24 60%,#ef4444 60%,#ef4444 100%)">
+      <span class="absolute top-[-4px] h-5 w-0.5 bg-slate-900" style="left:50%" title="ágazati átlag"></span>
+      <span class="absolute top-[-6px] w-6 h-6 -ml-3 rounded-full bg-white border-4 border-slate-900" style="left:${poz}%" title="a cég"></span>
+    </div>
+    <div class="flex justify-between text-xs text-slate-500 mt-1"><span>0</span><span>ágazati átlag</span><span>2× átlag</span></div>`;
+}
+function benchmarkHtml(b) {
+  return `<div class="bg-white rounded-2xl border-2 border-slate-300 p-5 shadow-sm">
+    <h3 class="text-xl font-bold mb-1">Hogyan áll az ágazatához képest?</h3>
+    <p class="text-sm text-slate-600 mb-4">Ágazat: <b>${esc(b.agazat.kod)}</b> – ${esc(b.agazat.nev)} · a cég fő tevékenysége: ${esc(b.agazat.teaor)}</p>
+    <div class="grid md:grid-cols-2 gap-4">${b.mutatok.map((m) => `
+      <div class="p-4 rounded-xl border-2 border-slate-200 flex gap-4 items-start">
+        ${lampaHtml(m.lampa)}
+        <div class="flex-1">
+          <p class="font-semibold">${esc(m.nev)}</p>
+          <p class="text-2xl font-bold ${LAMPA[m.lampa][1]}">${esc(LAMPA[m.lampa][2])}</p>
+          <p class="mt-1">${esc(m.szoveg)}</p>
+          ${savHtml(m)}
+          <p class="text-xs text-slate-500 mt-2">Forrás: ${esc(m.forras)}</p>
+        </div>
+      </div>`).join("")}</div>
+    <p class="text-xs text-slate-500 mt-3">${esc(b.megjegyzes)}</p></div>`;
+}
+async function benchmarkBetolt() {
+  const hely = $("#benchmark");
+  if (!A.sid) { hely.innerHTML = ""; return; }
+  // újra kell kérni, ha a kézi javítás a kibocsátást vagy a létszámot érinti
+  const kulcs = A.sid + "|" + (A.eredmeny.mezok || []).filter((m) => m.id === "G01" || m.id === "M01").map((m) => m.ertek).join("|");
+  if (A.bench && A.bench.kulcs === kulcs) { hely.innerHTML = A.bench.html; return; }
+  hely.innerHTML = `<div class="p-4 rounded-2xl border-2 border-dashed border-slate-300 text-slate-600">Ágazati összevetés lekérése az Eurostattól…</div>`;
+  const sid = A.sid;
+  let html;
+  try {
+    html = benchmarkHtml(await api(`/api/benchmark?sid=${encodeURIComponent(sid)}`));
+  } catch (e) {
+    html = `<div class="p-4 rounded-2xl border-2 border-slate-200 bg-slate-50 text-slate-600">Ágazati összevetés most nem érhető el: ${esc(e.message)}</div>`;
+  }
+  if (A.sid !== sid) return;
+  A.bench = { kulcs, html };
+  hely.innerHTML = html;
+}
+
 function rajzolEllenorzes() {
   const e = A.eredmeny;
   const mezok = e.mezok || [];
@@ -342,6 +420,9 @@ function rajzolEllenorzes() {
     ["allapot-kerdes", `${db("kerdes")} hiányzik`],
     ["allapot-kezi", `${db("kezi")} kézzel módosítva`],
   ].filter(([, s]) => !s.startsWith("0 ")).map(([o, s]) => `<span class="allapot ${o} text-base px-4 py-2">${esc(s)}</span>`).join("");
+
+  $("#mit-jelent").innerHTML = mitJelentHtml(e.osszefoglalo);
+  benchmarkBetolt();
 
   const an = e.anomaliak || [];
   const nev = (id) => (mezok.find((m) => m.id === id) || {}).megnevezes || "";
@@ -502,7 +583,29 @@ function rajzolLetoltes() {
 }
 
 // ---------------------------------------------------------------- indulás
+// Személyre szabott fejléc: melyik cég ESG-asszisztense vagyok (a számlák vevő-neve alapján)
+function fejlec() {
+  const ceg = A.eredmeny && A.eredmeny.ceg;
+  const nev = ceg && ceg.cegnev;
+  const sz = (ceg && ceg.szamlak_szerint) || {};
+  if (!nev) {
+    $("#fejlec-cim").textContent = "ESG-asszisztens KKV-knak";
+    $("#fejlec-alcim").textContent = "VSME-jelentés és beszállítói kérdőív a cég saját dokumentumaiból";
+    document.title = "ESG-asszisztens KKV-knak";
+    return;
+  }
+  const nevelo = /^[aáeéiíoóöőuúüű]/i.test(nev) ? "Az" : "A";
+  $("#fejlec-cim").textContent = `${nevelo} ${nev} ESG-asszisztense vagyok`;
+  $("#fejlec-alcim").textContent = sz.szamlak
+    ? `${sz.szamlak} számla és kivonat vevőjeként azonosítottam` +
+      (sz.cegnev && sz.cegnev !== nev ? ` (a számlákon: ${sz.cegnev})` : "") +
+      " · VSME-jelentés és beszállítói kérdőív"
+    : "VSME-jelentés és beszállítói kérdőív a cég saját dokumentumaiból";
+  document.title = `${nev} – ESG-asszisztens`;
+}
+
 function frissit() {
+  fejlec();
   $("#demo").classList.toggle("hidden", !(A.eredmeny && A.eredmeny._demo));
   const figy = (A.eredmeny && A.eredmeny.feltoltes_figyelmeztetesek) || [];
   $("#feltoltes-figyelem").classList.toggle("hidden", !figy.length);
