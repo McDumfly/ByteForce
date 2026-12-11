@@ -52,13 +52,8 @@ def fuel_lines_from_image(doc, bad_lines: list[str], attempt: int = 0):
     """Szkennelt üzemanyag-kivonat sorai képből, JSON-ban; a kód ellenőrzi: mennyiség × egységár ≈ összeg."""
     from .invoices import Tetel, product_kind
 
-    if not enabled() or doc.ext not in (".jpg", ".jpeg", ".png"):
+    if not enabled():
         return []
-    import hashlib
-
-    raw = doc.path.read_bytes()
-    ck = CACHE / f"{hashlib.sha256(raw).hexdigest()[:24]}_{attempt}.json"
-    b64 = base64.b64encode(raw).decode()
     prompt = ("Ez egy magyar üzemanyagkártya-kivonat szkennelt oldala. Add vissza CSAK JSON tömbként az összes tranzakciós sort: "
               '[{"datum":"2025.08.01.","rendszam":"ABC-123","termek":"Gázolaj","mennyiseg":12.34,"egysegar":601.2,"osszeg":7419}]. '
               "Tizedesvessző helyett pontot használj, semmit ne találj ki.")
@@ -66,14 +61,26 @@ def fuel_lines_from_image(doc, bad_lines: list[str], attempt: int = 0):
         prompt += (" FONTOS: az előző kiolvasásból kimaradt legalább egy sor. Haladj fentről lefelé soronként a lap legaljáig, "
                    "a kis mennyiségű (pl. 20–60 literes) és a halványabb sorokat is add vissza, egyet se hagyj ki.")
     try:
-        mime = "image/png" if doc.ext == ".png" else "image/jpeg"
-        if ck.exists():
-            txt = ck.read_text(encoding="utf-8")
-        else:
-            txt = _chat([{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64}"}}]}])
+        if doc.ext in (".jpg", ".jpeg", ".png"):
+            import hashlib
+
+            raw = doc.path.read_bytes()
+            ck = CACHE / f"{hashlib.sha256(raw).hexdigest()[:24]}_{attempt}.json"
+            mime = "image/png" if doc.ext == ".png" else "image/jpeg"
+            if ck.exists():
+                txt = ck.read_text(encoding="utf-8")
+            else:
+                txt = _chat([{"role": "user", "content": [{"type": "text", "text": prompt}, {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(raw).decode()}"}}]}])
+                CACHE.mkdir(parents=True, exist_ok=True)
+                ck.write_text(txt, encoding="utf-8")
+        else:  # szkennelt PDF vagy más képformátum: oldalanként képpé alakítva
+            from .docs import doc_images
+
+            imgs = doc_images(doc)
+            if not imgs:
+                return []
+            txt = _cached_vision(b"".join(b for _, b in imgs) + bytes([attempt]), prompt, imgs, "uzemanyag") or ""
         arr = json.loads(re.search(r"\[.*\]", txt, re.S).group(0))
-        CACHE.mkdir(parents=True, exist_ok=True)
-        ck.write_text(txt, encoding="utf-8")
     except Exception:
         return []
     out = []
@@ -88,3 +95,69 @@ def fuel_lines_from_image(doc, bad_lines: list[str], attempt: int = 0):
         out.append(Tetel(doc.rel, product_kind(str(x.get("termek", ""))), q, "l", f"AI-val kiolvasott sor: {x}", d, d,
                          rendszam=str(x.get("rendszam", "")), extra={"llm": True, "osszeg": a, "egysegar": p}))
     return out
+
+
+def _cached_vision(key_bytes: bytes, prompt: str, images: list[tuple[str, bytes]], tag: str) -> str | None:
+    import hashlib
+
+    ck = CACHE / f"{tag}_{hashlib.sha256(key_bytes + prompt.encode()).hexdigest()[:24]}.json"
+    if ck.exists():
+        return ck.read_text(encoding="utf-8")
+    content = [{"type": "text", "text": prompt}] + [
+        {"type": "image_url", "image_url": {"url": f"data:{m};base64,{base64.b64encode(b).decode()}"}} for m, b in images
+    ]
+    try:
+        txt = _chat([{"role": "user", "content": content}])
+    except Exception:
+        return None
+    CACHE.mkdir(parents=True, exist_ok=True)
+    ck.write_text(txt, encoding="utf-8")
+    return txt
+
+
+UTILITY_PROMPT = (
+    "Ez egy magyar közműszámla (villamos energia, földgáz, távhő vagy víz) szkennelt képe. Olvasd ki pontosan, és add vissza CSAK egy JSON objektumot: "
+    '{"tipus":"villamos_energia|foldgaz|tavho|viz","szamlaszam":"...","helyesbito":false,"helyesbitett_szamla":null,'
+    '"kezdet":"2025.01.01.","veg":"2025.01.31.","nyito_meroallas":null,"zaro_meroallas":null,'
+    '"mennyiseg":0,"egyseg":"kWh|MJ|GJ|m3","hoertek_mj_per_m3":null}. '
+    "A mennyiseg az elszámolt mennyiség (helyesbítő számlánál a HELYES mennyiség, nem a különbözet); földgáznál, ha van kWh, azt add meg. "
+    "Tizedesvessző helyett pontot használj, ezres elválasztó nélkül. Amit nem látsz, az legyen null; semmit ne találj ki."
+)
+
+
+def utility_from_image(doc):
+    """Szkennelt közműszámla kiolvasása AI-val; a kód ellenőrzi (mérőállás-különbség ≈ mennyiség, ha mindkettő megvan)."""
+    from .docs import doc_images
+    from .invoices import Tetel
+    from .util import hu_date
+
+    if not enabled():
+        return []
+    imgs = doc_images(doc)
+    if not imgs:
+        return []
+    txt = _cached_vision(b"".join(b for _, b in imgs), UTILITY_PROMPT, imgs, "kozmu")
+    if not txt:
+        return []
+    try:
+        x = json.loads(re.search(r"\{.*\}", txt, re.S).group(0))
+        q = float(x["mennyiseg"])
+    except Exception:
+        return []
+    unit = {"m3": "m³", "m³": "m³"}.get(str(x.get("egyseg")), str(x.get("egyseg") or "kWh"))
+    ny, za = x.get("nyito_meroallas"), x.get("zaro_meroallas")
+    ny = float(ny) if ny not in (None, "") else None
+    za = float(za) if za not in (None, "") else None
+    # ellenőrzés: ahol a mérő ugyanabban az egységben mér, mint a számla, a különbségnek egyeznie kell
+    if ny is not None and za is not None and unit in ("kWh", "m³") and doc.tipus in ("villamos_energia", "viz") and not x.get("helyesbito"):
+        if abs((za - ny) - q) > max(1.0, 0.002 * q):
+            return []
+    extra = {"ai": True}
+    if x.get("helyesbito"):
+        extra["helyesbito"] = True
+    if unit == "m³" and doc.tipus == "foldgaz" and x.get("hoertek_mj_per_m3"):
+        extra["hoertek"] = float(x["hoertek_mj_per_m3"])
+    t = Tetel(doc.rel, doc.tipus, q, unit, f"AI-val kiolvasott szkennelt számla: {q:g} {unit}",
+              hu_date(str(x.get("kezdet") or "")), hu_date(str(x.get("veg") or "")), str(x.get("szamlaszam") or ""),
+              str(x.get("helyesbitett_szamla") or "") if x.get("helyesbito") else "", ny, za, extra=extra)
+    return [t]

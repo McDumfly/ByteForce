@@ -110,6 +110,35 @@ def ocr_pdf(path: Path) -> list[str]:
     return pages
 
 
+def doc_images(doc: "Doc", dpi: int = 200) -> list[tuple[str, bytes]]:
+    """A dokumentum oldalai képként (MIME, bájtok) – az AI-kiolvasáshoz. Kép: maga a fájl; PDF: oldalanként renderelve."""
+    ext = doc.ext
+    if ext in IMG_EXT:
+        mime = "image/png" if ext == ".png" else "image/jpeg"
+        if ext in (".tif", ".tiff", ".webp", ".bmp"):
+            from io import BytesIO
+
+            from PIL import Image
+
+            buf = BytesIO()
+            Image.open(doc.path).convert("RGB").save(buf, "JPEG", quality=92)
+            return [("image/jpeg", buf.getvalue())]
+        return [(mime, doc.path.read_bytes())]
+    if ext in PDF_EXT:
+        import tempfile
+
+        import pdfplumber
+
+        out = []
+        with pdfplumber.open(str(doc.path)) as pdf, tempfile.TemporaryDirectory() as td:
+            for i, pg in enumerate(pdf.pages[:6]):
+                p = Path(td) / f"p{i}.png"
+                pg.to_image(resolution=dpi).save(str(p))
+                out.append(("image/png", p.read_bytes()))
+        return out
+    return []
+
+
 def load_docs(company_dir: str | os.PathLike) -> list[Doc]:
     base = Path(company_dir)
     docs: list[Doc] = []

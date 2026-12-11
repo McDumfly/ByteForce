@@ -73,3 +73,11 @@ def test_sample_companies_match_reference(cid):
     p, bad, extra, miss, _ = check(cid)
     assert p == pytest.approx(30.0), bad
     assert not extra and not miss
+
+
+def test_ocr_plausibility_check():
+    from esg.engine import _plausible
+    from esg.invoices import Tetel
+    ok = Tetel("x", "villamos_energia", 100.0, "kWh", "", date(2025, 1, 1), date(2025, 1, 31), nyito=1000, zaro=1100)
+    bad = Tetel("x", "villamos_energia", 1000.0, "kWh", "", date(2025, 1, 1), date(2025, 1, 31), nyito=1000, zaro=1100)
+    assert _plausible([ok]) and not _plausible([bad]) and not _plausible([])

@@ -112,14 +112,36 @@ def _months_covered(items: list[Tetel]) -> set[int]:
     return m
 
 
+def _plausible(items: list[Tetel]) -> bool:
+    """A helyi OCR-rel kiolvasott közműtétel hihető-e: van időszak és mennyiség, és a mérőállás-különbség stimmel."""
+    if not items:
+        return False
+    for t in items:
+        if not t.kezdet or not t.veg or t.mennyiseg is None or t.mennyiseg <= 0 and not t.extra.get("helyesbito"):
+            return False
+        if t.nyito is not None and t.zaro is not None and t.egyseg in ("kWh", "m³") and t.tipus in ("villamos_energia", "viz"):
+            if abs((t.zaro - t.nyito) - t.mennyiseg) > max(1.0, 0.002 * t.mennyiseg):
+                return False
+    return True
+
+
 def utility(docs: list[Doc], tip: str, ctx: Ctx, field: str, answers: dict, egyseg_out="kWh") -> tuple[float, list[dict]]:
     """Egy közmű éves mennyisége (kWh vagy m³), helyesbítéssel, arányosítással, hiánypótlással. → (összeg, havi sorozat)"""
     items: list[Tetel] = []
     for d in docs:
-        if d.tipus == tip and d.ext in (".pdf", ".jpg", ".jpeg", ".png"):
+        if d.tipus == tip and (d.ext == ".pdf" or d.szkennelt):
             if d.szkennelt:
                 ctx.a("SZKENNELT_DOKUMENTUM", d.rel)
-            items += parse_utility(d)
+            got = parse_utility(d)
+            if d.szkennelt and llm.enabled() and not _plausible(got):
+                # automatikus OCR: a helyi tesseract eredménye nem áll össze → AI-kiolvasás, kódos ellenőrzéssel
+                ai = llm.utility_from_image(d)
+                if ai:
+                    got = ai
+                    d.feldolgozas = "ocr+ai"
+            if d.szkennelt and not got:
+                ctx.warn[field] = f"A szkennelt számlát nem sikerült kiolvasni: {d.rel} – adja meg kézzel, vagy kapcsolja be az AI-kiolvasást."
+            items += got
     # helyesbítők: az eredeti számla mennyisége helyett a helyes
     corr = {t.helyesbitett: t for t in items if t.extra.get("helyesbito")}
     final: list[Tetel] = []
