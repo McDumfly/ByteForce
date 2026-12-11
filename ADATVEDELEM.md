@@ -1,6 +1,6 @@
 # Adatvédelmi tájékoztató (GDPR-szempontú összefoglaló)
 
-Az ESG-asszisztens a KKV saját gépén (vagy saját szerverén) fut. Az adatkezelő maga a KKV; az eszköz
+Az esgs (ESG segéd) a KKV saját gépén (vagy saját szerverén) fut. Az adatkezelő maga a KKV; az eszköz
 fejlesztője nem fér hozzá az adatokhoz. Ez a leírás segít a KKV-nak a saját adatkezelési nyilvántartásához.
 
 > Az eszköz mesterséges intelligenciát használ, az eredmény nem szakértői tanácsadás.

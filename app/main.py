@@ -1,4 +1,4 @@
-"""ESG-asszisztens KKV-knak – webes felület (FastAPI).
+"""esgs – ESG segéd KKV-knak: webes felület (FastAPI).
 
 Indítás: uvicorn app.main:app --reload   (vagy: docker compose up --build)
 """
@@ -22,7 +22,7 @@ from . import benchmark, biztonsag, bonusz, config, dokumentumok, kimenet, motor
 from .munkamenet import HibasKeres, HibasValaszok
 
 log = logging.getLogger("esg.app")
-app = FastAPI(title="ESG-asszisztens KKV-knak", version="1.0")
+app = FastAPI(title="esgs – ESG segéd KKV-knak", version="1.0")
 app.mount("/static", StaticFiles(directory=config.APP_DIR / "static"), name="static")
 sablonok = Jinja2Templates(directory=config.APP_DIR / "templates")
 app.add_middleware(biztonsag.Biztonsag)

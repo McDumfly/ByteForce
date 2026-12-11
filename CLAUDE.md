@@ -1,4 +1,4 @@
-# CLAUDE.md – ESG-asszisztens KKV-knak (MKIK AI hackathon 2026)
+# CLAUDE.md – esgs (ESG segéd) KKV-knak (MKIK AI hackathon 2026)
 
 Magyar nyelvű webes eszköz: KKV saját dokumentumaiból (PDF/szkennelt számlák, Excel)
 félautomatikusan VSME-jelentést, beszállítói kérdőívet és MKIK-ESG-2026 JSON/CSV-t készít.

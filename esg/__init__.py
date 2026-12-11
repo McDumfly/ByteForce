@@ -1,4 +1,4 @@
-"""KKV ESG-jelentés asszisztens – számolómotor."""
+"""esgs (ESG segéd) – a KKV ESG-jelentés számolómotorja."""
 import os
 from pathlib import Path
 

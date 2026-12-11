@@ -1,4 +1,4 @@
-# ESG-asszisztens KKV-knak
+# esgs – ESG segéd KKV-knak
 
 Magyar nyelvű webes eszköz, amely egy kis- vagy középvállalkozás saját dokumentumaiból
 (PDF- és szkennelt számlák, Excel-táblák) **félautomatikusan** elkészíti
