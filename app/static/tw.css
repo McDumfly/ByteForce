@@ -57,6 +57,7 @@ img,svg,video,canvas{display:block;vertical-align:middle;max-width:100%;height:a
 .items-start{align-items:flex-start}
 .justify-between{justify-content:space-between}
 .justify-center{justify-content:center}
+.list-disc{list-style:disc}
 .max-h-72{max-height:18rem}
 .max-w-6xl{max-width:72rem}
 .max-w-md{max-width:28rem}
@@ -87,6 +88,7 @@ img,svg,video,canvas{display:block;vertical-align:middle;max-width:100%;height:a
 .p-8{padding:2rem}
 .pb-24{padding-bottom:6rem}
 .pb-4{padding-bottom:1rem}
+.pl-5{padding-left:1.25rem}
 .pt-3{padding-top:.75rem}
 .px-2{padding-left:.5rem;padding-right:.5rem}
 .px-3{padding-left:.75rem;padding-right:.75rem}

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ESG-asszisztens KKV-knak</title>
-<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<link rel="stylesheet" href="/static/tw.css">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body class="bg-slate-50 text-slate-900 min-h-screen">
@@ -111,6 +111,30 @@
     </div>
     <p class="text-sm text-slate-500 mt-2">Kérdőívsablon: <span id="sablon-nev"></span> (a <code>KERDOIV_SABLON</code> beállítással cserélhető).</p>
   </section>
+  <!-- Adatvédelem: hová kerülnek az adatok, AI-hozzájárulás, napló, törlés -->
+  <section id="adatvedelem" class="mt-8 p-5 bg-white rounded-2xl border-2 border-slate-200 space-y-4">
+    <h2 class="text-2xl font-bold">Hová kerülnek az adatok?</h2>
+    <ul class="list-disc pl-5 space-y-1 text-slate-600">
+      <li><b>A gépen marad:</b> minden feltöltött fájl (titkosítva tároljuk), az Excel-táblák, a bér- és HR-adatok, a számítások, a válaszai. A szkennelt számlákat helyi szövegfelismerés (tesseract) olvassa.</li>
+      <li><b>Csak ha engedélyezi:</b> ha egy szkennelt dokumentumot helyben nem sikerül kiolvasni, annak <b>oldalképe</b> – a nevek, címek, adószám, POD-, mérő-, ügyfél- és szerződésszám, bankszámla, e-mail és telefonszám <b>kitakarásával</b> – az alább megnevezett AI-szolgáltatóhoz kerül. Szöveget, Excelt, HR-adatot soha nem küldünk.</li>
+      <li><b>Megőrzés:</b> a munkamenet adatai <span id="megorzes">24</span> óra után automatikusan törlődnek.</li>
+      <li><b>Törlés:</b> az „Adataim végleges törlése” gombbal bármikor azonnal törölheti a fájlokat, az eredményt, a gyorsítótárat és a naplót.</li>
+    </ul>
+    <div class="p-4 rounded-xl bg-amber-50 border border-amber-300">
+      <label class="flex items-start gap-3 cursor-pointer">
+        <input id="ai-kapcsolo" type="checkbox" class="mt-1" style="width:1.4rem;height:1.4rem">
+        <span><b>AI-kiolvasás engedélyezése a szkennelt dokumentumokhoz</b><br>
+          <span id="ai-reszletek" class="text-sm text-slate-600">Nincs beállított AI-szolgáltató – csak helyi szövegfelismerés.</span><br>
+          <span id="ai-hozzajarulas-ido" class="text-sm text-amber-800"></span></span>
+      </label>
+      <p class="text-sm text-slate-600 mt-2">Alapból kikapcsolva. Ha kikapcsolva hagyja, és egy szkennelt számlát nem tudunk helyben kiolvasni, a 3. lépésben kérjük, hogy az értéket írja be kézzel.</p>
+    </div>
+    <div>
+      <h3 class="text-lg font-bold mb-2">Adatkezelési napló</h3>
+      <div id="naplo" class="text-sm text-slate-600">Még nem került adat harmadik félhez.</div>
+    </div>
+    <button id="torles-gomb" class="gomb" style="background:#b91c1c;color:#fff">🗑 Adataim végleges törlése</button>
+  </section>
 </main>
 
 <div id="tolto" class="hidden fixed inset-0 z-50 bg-white/80 flex items-center justify-center">
@@ -122,5 +146,6 @@
 </div>
 
 <script src="/static/app.js"></script>
+<script src="/static/adatvedelem.js"></script>
 </body>
 </html>
