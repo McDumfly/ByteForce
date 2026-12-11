@@ -23,7 +23,7 @@ app = FastAPI(title="ESG-asszisztens KKV-knak", version="1.0")
 app.mount("/static", StaticFiles(directory=config.APP_DIR / "static"), name="static")
 sablonok = Jinja2Templates(directory=config.APP_DIR / "templates")
 
-MAX_FELTOLTES = 200 * 1024 * 1024  # 200 MB összesen
+MAX_FELTOLTES = 200 * 1024 * 1024  # 200 MiB összesen
 
 
 @app.exception_handler(HibasKeres)
@@ -59,6 +59,7 @@ def meta():
         "fogalmak": kimenet.FOGALMAK,
         "ai": config.ai_beallitas(),
         "kerdoiv_sablon": config.kerdoiv_sablon_utvonal().name,
+        "feltoltes_max_bajt": MAX_FELTOLTES,
     }
 
 
@@ -73,15 +74,29 @@ async def ceg_feltoltes(
 ):
     if not files and not mintaceg:
         raise HibasKeres("Nem érkezett fájl. Húzza ide a cég mappáját, vagy válasszon mintacéget.")
+    feltoltott_fajlok = files or []
+    osszes = 0
+    for f in feltoltott_fajlok:
+        if f.size is None:
+            while darab := await f.read(1024 * 1024):
+                osszes += len(darab)
+            await f.seek(0)
+        else:
+            osszes += f.size
+    if osszes > MAX_FELTOLTES:
+        meret = f"{osszes:,}".replace(",", " ")
+        hatar = f"{MAX_FELTOLTES:,}".replace(",", " ")
+        return JSONResponse({
+            "hiba": f"A feltöltött fájlok összmérete {meret} bájt, a határ {hatar} bájt. "
+                    "Válasszon kevesebb fájlt vagy kisebb ZIP-csomagot.",
+            "meret_bajt": osszes,
+            "feltoltes_max_bajt": MAX_FELTOLTES,
+        }, status_code=413)
     sid = munkamenet.uj()
     if mintaceg:
         munkamenet.mintaceg_masol(sid, mintaceg)
-    osszes = 0
-    for i, f in enumerate(files or []):
+    for i, f in enumerate(feltoltott_fajlok):
         tartalom = await f.read()
-        osszes += len(tartalom)
-        if osszes > MAX_FELTOLTES:
-            raise HibasKeres("A feltöltés túl nagy (legfeljebb 200 MB).")
         rel = paths[i] if paths and i < len(paths) and paths[i] else (f.filename or f"fajl_{i}")
         munkamenet.fajl_ment(sid, rel, tartalom)
     lista = munkamenet.fajl_lista(sid)
@@ -132,7 +147,11 @@ def _valasz(sid: str, a: dict) -> dict:
     e["sid"] = sid
     kimenet.anomalia_mezok(e)
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
-    e["referencia"] = referencia.osszevet(e)
+    ref = referencia.osszevet(e)
+    if ref and "hiba" in ref:
+        e.update(referencia=None, referencia_hiba=ref)
+    else:
+        e.update(referencia=ref, referencia_hiba=None)
     e["feltoltes_figyelmeztetesek"] = a.get("figyelmeztetesek") or []
     e["osszefoglalo"] = osszefoglalo.keszit(e)
     e["ai_beallitas"] = config.ai_beallitas()

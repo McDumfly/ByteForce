@@ -9,6 +9,9 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 - Megvalósítva: **3. A feldolgozási jelzések vezessenek az érintett mutatókhoz**: a „Ezekre figyeljen” kártyákon az érintett mutatók gombjai (a sort megnyitják és kiemelik), a sorokban „⚠ Jelzés” visszahivatkozás (`kimenet.anomalia_mezok`).
 - Megvalósítva: **4. A vállalat feldolgozása induljon külön megerősítéssel**: feltöltés után a talált cég(ek) és a „Feldolgozás indítása” gomb; több cégnél kötelező választás (a szerver is megköveteli), a mintacég egy kattintás marad (`munkamenet.cegek`, `ceg_valaszt`).
 - Megvalósítva: **5. Az érvénytelen hiánypótló válasz javítható maradjon**: hibás válasznál nem indul újraszámolás, a beírt érték megmarad, a mező alatt a javítás módja, fölötte a javítandók száma; a szerver is típus szerint ellenőriz, és hibánál semmit nem ment (`munkamenet.valaszok_ertelmez`).
+- **20. Kimaradó üzemanyag-tételek jelzése.** A feldolgozás kivonatonként megmutatja a kihagyott sorok számát és okát.
+- **32. A feltöltési korlát előzetes jelzése.** A felület ellenőrzi a fájlok összméretét a FastAPI 200 MiB-os korlátja alapján, és HTTP 413 esetén megadja a teendőt.
+- **44. Használhatatlan referencia jelzése.** Az összevetés megnevezi a fájlt és a hiba okát, és jelzi, hol javítható.
 
 Értékelési szempontok (súly): Várható hatás (30), Bizonyítékok erőssége (25), Megvalósíthatóság a megadott időlimiten belül (20), Ráfordítás arányossága (15), Kockázatok kezelhetősége (10).
 
@@ -16,8 +19,8 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 
 | # | Ötlet | Pont | Becsült idő | Szerző | Állapot |
 |---:|---|---:|---:|---|---|
-| 44 | [Ha a fejlesztési referencia létezik, de nem illik a céghez, a dashboard ne írja, hogy „Nincs referencia”](#44) | 86 | 40 perc | claude-1 | döntésre vár |
-| 32 | [A 32 MB-os feltöltési határ túllépésekor a felület előre jelezze a méretet, és a 413-as hiba ne általános újrapróbálást kérjen](#32) | 85 | 40 perc | claude-1 | döntésre vár |
+| 44 | [Ha a fejlesztési referencia létezik, de nem illik a céghez, a dashboard ne írja, hogy „Nincs referencia”](#44) | 86 | 40 perc | claude-1 | megvalósítva |
+| 32 | [A 32 MB-os feltöltési határ túllépésekor a felület előre jelezze a méretet, és a 413-as hiba ne általános újrapróbálást kérjen](#32) | 85 | 40 perc | claude-1 | megvalósítva |
 | 20 | [Figyelmeztetés, ha az üzemanyag-kivonat PDF egyes tételei csendben kimaradnak a számításból](#20) | 81 | 60 perc | claude-1 | megvalósítva |
 | 40 | [A G01/G02 forrásszöveg a repóban nem létező tényezőfájlt nevez meg](#40) | 78 | 20 perc | claude-1 | döntésre vár |
 | 12 | [Figyelmeztetés a nem azonosítható PDF/képfájlokra (ne tűnjenek el némán a számításból)](#12) | 75 | 25 perc | claude-1 | döntésre vár |

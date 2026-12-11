@@ -1,7 +1,7 @@
 // ESG-asszisztens – egyoldalas felület (vanilla JS)
 "use strict";
 
-const A = { sid: null, eredmeny: null, meta: null, lepes: 1, valaszok: {}, nyers: {}, valaszHibak: {}, nyitott: new Set(), csakElteres: false };
+const A = { sid: null, eredmeny: null, meta: null, metaIgeret: null, lepes: 1, valaszok: {}, nyers: {}, valaszHibak: {}, nyitott: new Set(), csakElteres: false };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -26,13 +26,13 @@ function tolt(be, szoveg) {
   $("#tolto").classList.toggle("hidden", !be);
   if (szoveg) $("#tolto-szoveg").textContent = szoveg;
 }
-async function api(url, opciok = {}) {
+async function api(url, opciok = {}, hiba413) {
   const r = await fetch(url, opciok);
   let adat = null;
   try { adat = await r.json(); } catch { /* nem JSON */ }
   if (!r.ok) {
-    const e = new Error((adat && adat.hiba) || `A szerver hibát jelzett (${r.status}).`);
-    if (adat && adat.mezok) e.mezok = adat.mezok;
+    const e = new Error(adat?.hiba || (r.status === 413 && hiba413) || `A szerver hibát jelzett (${r.status}).`);
+    if (adat?.mezok) e.mezok = adat.mezok;
     throw e;
   }
   return adat;
@@ -83,6 +83,14 @@ function ugras(n) {
 }
 
 // ---------------------------------------------------------------- 1. feltöltés
+const feltoltesTeendo = "Válasszon kevesebb fájlt vagy kisebb ZIP-csomagot.";
+
+function feltoltesMeret(bajt) {
+  const mib = 1024 * 1024;
+  const pontos = `${huSzam(bajt)} bájt`;
+  return bajt < mib ? pontos : `${huSzam(bajt / mib, bajt % mib ? 2 : 0)} MiB (${pontos})`;
+}
+
 async function bejarBejegyzes(entry, ut, ki) {
   if (entry.isFile) {
     await new Promise((ok) => entry.file((f) => { ki.push([f, ut + f.name]); ok(); }, ok));
@@ -97,18 +105,25 @@ async function bejarBejegyzes(entry, ut, ki) {
 }
 
 async function feltolt(parok) {
-  hiba(null);
   if (!parok.length) return hiba("Nem választott ki fájlt.");
+  const meta = A.meta ?? await A.metaIgeret?.catch(() => null);
+  hiba(null);
+  const meret = parok.reduce((osszes, [f]) => osszes + f.size, 0);
+  const hatar = meta?.feltoltes_max_bajt;
+  const meretSzoveg = `A kiválasztott fájlok összmérete ${feltoltesMeret(meret)}.`;
+  const hatarSzoveg = hatar ? ` Az alkalmazás feltöltési határa ${feltoltesMeret(hatar)}.` : "";
+  if (hatar && meret > hatar) return hiba(`${meretSzoveg}${hatarSzoveg} ${feltoltesTeendo}`);
   const fd = new FormData();
   for (const [f, ut] of parok) { fd.append("files", f, f.name); fd.append("paths", ut); }
-  await feltoltesKuldes(fd, `${parok.length} fájl feltöltése…`);
+  const hiba413 = `A szerver elutasította a feltöltést a mérete miatt. ${meretSzoveg}${hatarSzoveg} ${feltoltesTeendo}`;
+  await feltoltesKuldes(fd, `${parok.length} fájl feltöltése…`, false, hiba413);
 }
 
 // Feltöltés után a feldolgozás (OCR, számítás) csak megerősítésre indul; a mintacég gombja maga a megerősítés.
-async function feltoltesKuldes(fd, szoveg, azonnal = false) {
+async function feltoltesKuldes(fd, szoveg, azonnal = false, hiba413) {
   try {
     tolt(true, szoveg);
-    const r = await api("/api/ceg", { method: "POST", body: fd });
+    const r = await api("/api/ceg", { method: "POST", body: fd }, hiba413);
     A.sid = r.sid; tarol("esg_sid", r.sid);
     A.eredmeny = null; A.valaszok = {}; A.nyers = {}; A.valaszHibak = {}; A.nyitott.clear(); A.csakElteres = false;
     frissit();
@@ -312,9 +327,18 @@ function kerdesbolJon(id) {
 
 function rajzolReferencia() {
   const ref = A.eredmeny.referencia;
+  const jelzes = A.eredmeny.referencia_hiba;
   const hely = $("#referencia");
-  hely.classList.toggle("hidden", !ref);
-  if (!ref) { A.csakElteres = false; return; }
+  hely.classList.toggle("hidden", !ref && !jelzes);
+  if (!ref) {
+    A.csakElteres = false;
+    hely.innerHTML = jelzes ? `<div role="status">
+      <p class="font-semibold text-amber-900">Összevetés a mintával nem végezhető el</p>
+      <p class="mt-1 text-sm text-slate-700">${esc(jelzes.hiba)}</p>
+      <p class="text-sm text-slate-700">Ellenőrizze a <code>fejlesztesi_referencia</code> mappában a(z) ${esc(jelzes.fajl)} fájlt, majd javítás után dolgozza fel újra a céget.</p>
+    </div>` : "";
+    return;
+  }
   const db = ref.elteresek.length;
   if (!db) A.csakElteres = false;
   hely.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-3">
@@ -617,12 +641,13 @@ function frissit() {
 }
 
 async function indul() {
+  A.metaIgeret = api("/api/meta");
   feltoltesBeallit();
   document.querySelectorAll("#lepesek .lepes").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.lepes))));
   document.querySelectorAll("[data-ugras]").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.ugras))));
   $("#valasz-gomb").addEventListener("click", valaszokKuld);
   try {
-    A.meta = await api("/api/meta");
+    A.meta = await A.metaIgeret;
     $("#mintaceg").innerHTML = A.meta.mintacegek.map((c) => `<option value="${esc(c.mappa)}">${esc(c.cegnev)}</option>`).join("");
   } catch (e) { hiba(e.message); }
   // korábbi munkamenet folytatása

@@ -184,7 +184,7 @@ def feltoltes_ellenoriz(sid: str) -> list[str]:
 
 def fajl_lista(sid: str) -> list[str]:
     g = ceg_mappa(sid)
-    return sorted(str(p.relative_to(g)) for p in g.rglob("*") if p.is_file())
+    return sorted(p.relative_to(g).as_posix() for p in g.rglob("*") if p.is_file())
 
 
 def mintacegek() -> list[dict]:
