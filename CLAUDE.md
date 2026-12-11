@@ -50,3 +50,13 @@ make check  # 3 mintacég vs fejlesztési referencia (időigényes)
 Figyelem: `.env` éles kulcsokat tartalmazhat – soha ne commitold (lásd `.gitignore`),
 és a `./munka/` alatti feltöltött cégadatok sem valók gitbe.
 Mintacég-adatok: `data/MKIK_ESG_versenyzoi_csomag/` (fiktív versenyadatok).
+
+## Csapat és kommunikáció (Olivér állandó szabályai)
+
+- A tulajdonos: Vapetlics Olivér (12. A osztályos diák). Közös repó csapattárssal.
+- Ha Olivér projektjeit kell felsorolni (bemutatkozás, pitch): a https://vapetlics.hu/en/
+  oldal a hivatalos lista – csak az ott szereplő projekteket, leírásokat és állapotokat használd.
+- Válasz e-mailt vagy üzenetvázlatot soha ne írj magadtól (elemzés, tanács kérésekor sem);
+  csak akkor, ha Olivér kifejezetten kéri („írd meg a választ”).
+- Soha ne küldj üzenetet senkinek magadtól; a „küldj valakinek valamit” azt jelenti,
+  hogy Olivérnek írod meg, ő küldi el.
