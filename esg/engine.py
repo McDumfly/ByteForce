@@ -10,7 +10,7 @@ import os
 import re
 import statistics
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from . import llm
@@ -218,7 +218,7 @@ def _havi(series: list[dict], osszes: float) -> list[dict]:
         t = s["t"]
         if not (t.kezdet and t.veg):
             continue
-        k, v = max(t.kezdet, EV_ELEJE), min(t.veg, date(TARGYEV, 12, 31))
+        k, v = max(t.kezdet, EV_ELEJE), min(t.veg, EV_VEGE)
         napok = (t.veg - t.kezdet).days + 1
         if v < k or napok <= 0:
             continue
@@ -453,11 +453,13 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
     el, el_ser = utility(docs, "villamos_energia", ctx, "E01", answers)
     gas, gas_ser = utility(docs, "foldgaz", ctx, "E03", answers)
     dh, dh_ser = utility(docs, "tavho", ctx, "E04", answers)
-    water, _ = utility(docs, "viz", ctx, "V01", answers, egyseg_out="m³")
+    water, water_ser = utility(docs, "viz", ctx, "V01", answers, egyseg_out="m³")
     zold_kwh = sum(s["v"] for s in el_ser if s["t"].zold)
     for nev, xs, osszes in (("villamos_kwh", el_ser, el), ("foldgaz_kwh", gas_ser, gas), ("tavho_kwh", dh_ser, dh)):
         if osszes:
             ctx.elemzes["havi"][nev] = _havi(xs, osszes)
+    if water:
+        ctx.elemzes["havi"]["viz_m3"] = _havi(water_ser, water)
 
     # ---- napelem
     solar_self = 0.0
@@ -478,6 +480,9 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
                     continue
                 solar_self += h
                 solar_ser.append((str(col(row, "hónap", "honap") or i + 1), h, d.rel))
+                ctx.elemzes["havi"].setdefault("napelem", []).append({
+                    "ho": len(ctx.elemzes["havi"].get("napelem", [])) + 1, "honap": str(col(row, "hónap", "honap") or ""),
+                    "termelt": num(col(row, "megtermelt", "termelt")), "betaplalt": num(col(row, "betáplált", "betaplalt")), "helyben": h})
                 fed = num(col(row, "betáplált", "betaplalt"))
                 if fed is not None:
                     solar_ser_fed = solar_ser  # noqa
@@ -519,6 +524,9 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
     for (k, m), v in fu["monthly"].items():
         fm[k].append((f"2025-{m:02d}", v, "üzemanyag-kivonatok"))
     kiugro({f"üzemanyag ({k})": v for k, v in fm.items()}, ctx)
+    for k in ("gazolaj", "benzin"):
+        if any(kk == k for kk, _ in fu["monthly"]):
+            ctx.elemzes["havi"][f"{k}_l"] = [{"ho": m, "ertek": round(fu["monthly"].get((k, m), 0.0), 3), "potolt": False} for m in range(1, 13)]
 
     # ---- energia mezők (MWh)
     diesel_kwh = lit.get("gazolaj", 0.0) * F["gazolaj"]["kwh"]
@@ -785,6 +793,8 @@ def accidents(docs: list[Doc], ctx: Ctx, V: dict):
                     h = num(col(row, "ledolgoz"))
                     if h is not None:
                         hours += h
+                        ctx.elemzes["havi"].setdefault("ledolgozott_ora", []).append(
+                            {"ho": len(ctx.elemzes["havi"].get("ledolgozott_ora", [])) + 1, "ertek": h, "potolt": False})
                 hsrc = d.rel
     n = fatal = 0
     bsrc = ""
@@ -860,4 +870,5 @@ def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: 
         "dokumentumok": [{"dokumentum": d.rel, "tipus": d.tipus, "feldolgozas": d.feldolgozas, "szkennelt": d.szkennelt} for d in docs],
         "kimenet": {"formatum": "MKIK-ESG-2026", "ceg": azon, "ertekek": ertekek, "anomaliak": sorted(ctx.anom.keys()), "forrasok": forrasok},
         "ai": llm.status(used=use_llm),
+        "elemzes": ctx.elemzes,
     }

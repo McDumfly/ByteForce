@@ -512,6 +512,7 @@ function rajzolEllenorzes() {
   const nyito = $("#agazat [data-teaor-nyit]");
   if (nyito) nyito.addEventListener("click", () => { A.teaorNyitva = !A.teaorNyitva; rajzolEllenorzes(); });
   $("#mit-jelent").innerHTML = mitJelentHtml(e.osszefoglalo);
+  vezetoiRajzol($("#vezetoi"), e.vezetoi);
   benchmarkBetolt();
 
   const an = e.anomaliak || [];

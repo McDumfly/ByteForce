@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import agazat, benchmark, config, dokumentumok, kimenet, motor, munkamenet, osszefoglalo, referencia
+from . import agazat, benchmark, config, dokumentumok, elemzes, kimenet, motor, munkamenet, osszefoglalo, referencia
 from . import sablonok as szabalyzat_sablonok
 from .munkamenet import HibasKeres, HibasValaszok
 
@@ -143,6 +143,7 @@ def _valasz(sid: str, a: dict) -> dict:
         ceg["teaor_forras"] = "kezi"
     e["agazat"] = agazat.besorol(e)
     e["osszefoglalo"] = osszefoglalo.keszit(e)
+    e["vezetoi"] = elemzes.keszit(e)
     e["sablonok"] = szabalyzat_sablonok.elerheto(e)
     e["ai_beallitas"] = config.ai_beallitas()
     return e
