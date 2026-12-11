@@ -1,7 +1,7 @@
 // ESG-asszisztens – egyoldalas felület (vanilla JS)
 "use strict";
 
-const A = { sid: null, eredmeny: null, meta: null, lepes: 1, valaszok: {}, nyitott: new Set() };
+const A = { sid: null, eredmeny: null, meta: null, lepes: 1, valaszok: {}, nyitott: new Set(), csakElteres: false };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -105,7 +105,7 @@ async function feltoltesKuldes(fd, szoveg) {
     tolt(true, szoveg);
     const r = await api("/api/ceg", { method: "POST", body: fd });
     A.sid = r.sid; tarol("esg_sid", r.sid);
-    A.valaszok = {}; A.nyitott.clear();
+    A.valaszok = {}; A.nyitott.clear(); A.csakElteres = false;
     $("#feltoltott").classList.remove("hidden");
     $("#feltoltott").innerHTML = `<p class="font-semibold">✓ ${r.fajlok.length} fájl megérkezett (${esc(r.ceg_mappa)}).</p>`;
     tolt(true, "Dokumentumok feldolgozása, számítás…");
@@ -205,9 +205,43 @@ const ALLAPOT = {
   kezi: ["allapot-kezi", "✎ Kézzel módosítva"],
 };
 
+// A fejlesztési referencia (mintaérték) csak megjelenik, az adatokba nem kerül át.
+function elteresek() {
+  return new Map(((A.eredmeny && A.eredmeny.referencia && A.eredmeny.referencia.elteresek) || []).map((x) => [x.id, x]));
+}
+function mintaSzoveg(m, ertek) {
+  const v = ertekSzoveg({ ...m, ertek });
+  return m.tipus === "logikai" || ertek === null || ertek === undefined ? v : `${v} ${m.mertekegyseg || ""}`.trim();
+}
+function kerdesbolJon(id) {
+  return (A.eredmeny.kerdesek || []).some((k) => (k.mezok || [k.id]).includes(id));
+}
+
+function rajzolReferencia() {
+  const ref = A.eredmeny.referencia;
+  const hely = $("#referencia");
+  hely.classList.toggle("hidden", !ref);
+  if (!ref) { A.csakElteres = false; return; }
+  const db = ref.elteresek.length;
+  if (!db) A.csakElteres = false;
+  hely.innerHTML = `<div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <p class="font-semibold">Összevetés a mintával: ${ref.egyezik} / ${ref.osszes} mező egyezik · ${esc(huSzam(ref.pont, 2))} / 30 pont</p>
+        <p class="text-sm text-slate-500">Fejlesztési referencia: ${esc(ref.fajl)}. A mintaértéket csak összehasonlításra mutatjuk, az adatokba nem kerül át.</p>
+      </div>
+      ${db ? `<label class="flex items-center gap-2 font-semibold cursor-pointer">
+        <input type="checkbox" id="csak-elteres" class="w-5 h-5" ${A.csakElteres ? "checked" : ""}>
+        Csak a mintától eltérők (${db})</label>` : `<span class="allapot allapot-ok">✓ Minden mező egyezik a mintával</span>`}
+    </div>`;
+  const kapcsolo = $("#csak-elteres");
+  if (kapcsolo) kapcsolo.addEventListener("change", () => { A.csakElteres = kapcsolo.checked; rajzolEllenorzes(); });
+}
+
 function rajzolEllenorzes() {
   const e = A.eredmeny;
   const mezok = e.mezok || [];
+  const elteres = elteresek();
+  rajzolReferencia();
   const db = (a) => mezok.filter((m) => m.allapot === a).length;
   $("#osszegzes").innerHTML = [
     ["allapot-ok", `${db("ok")} érték rendben`],
@@ -225,17 +259,18 @@ function rajzolEllenorzes() {
 
   const temak = (A.meta && A.meta.temak) || [];
   $("#temak").innerHTML = temak.map((t) => {
-    const sajat = mezok.filter((m) => m.id.startsWith(t.elotag));
+    const sajat = mezok.filter((m) => m.id.startsWith(t.elotag) && (!A.csakElteres || elteres.has(m.id)));
     if (!sajat.length) return "";
     return `<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
       <h3 class="text-lg font-bold px-4 py-3 bg-slate-100">${esc(t.nev)} <span class="text-sm font-normal text-slate-500">(VSME ${esc(t.vsme)})</span></h3>
-      <table class="w-full table-fixed"><colgroup><col><col class="w-32"><col class="w-40"><col class="w-44"><col class="w-36"></colgroup><tbody>${sajat.map(sorHtml).join("")}</tbody></table></div>`;
+      <table class="w-full table-fixed"><colgroup><col><col class="w-32"><col class="w-40"><col class="w-44"><col class="w-36"></colgroup><tbody>${sajat.map((m) => sorHtml(m, elteres.get(m.id))).join("")}</tbody></table></div>`;
   }).join("");
   $("#temak").querySelectorAll("[data-nyit]").forEach((b) => b.addEventListener("click", () => {
     const id = b.dataset.nyit;
     A.nyitott.has(id) ? A.nyitott.delete(id) : A.nyitott.add(id);
     rajzolEllenorzes();
   }));
+  $("#temak").querySelectorAll("[data-ugras]").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.ugras))));
   $("#temak").querySelectorAll("form[data-modosit]").forEach((f) => f.addEventListener("submit", modosit));
   $("#temak").querySelectorAll("[data-visszaallit]").forEach((b) => b.addEventListener("click", () => visszaallit(b.dataset.visszaallit)));
 
@@ -245,19 +280,45 @@ function rajzolEllenorzes() {
   }).join("") || "<li>–</li>";
 }
 
-function sorHtml(m) {
+function mintaHtml(m, elt) {
+  if (!elt) return "";
+  if (!elt.osszevetheto) return `<div class="minta-sor">A mintában nincs érvényes érték – nem vethető össze</div>`;
+  let s = `<div class="minta-sor">Minta: ${esc(mintaSzoveg(m, elt.minta))}</div>`;
+  if (typeof m.ertek === "number" && typeof elt.minta === "number") {
+    const kul = m.ertek - elt.minta;
+    s += `<div class="minta-sor">Különbség: ${kul > 0 ? "+" : ""}${esc(mintaSzoveg(m, kul))}</div>`;
+  }
+  return s;
+}
+
+function sorHtml(m, elt) {
   const [ao, as] = ALLAPOT[m.allapot] || ALLAPOT.ok;
   const nyitott = A.nyitott.has(m.id);
   const egyseg = m.tipus === "logikai" ? "" : m.mertekegyseg;
+  const eltJel = !elt ? "" : elt.osszevetheto
+    ? `<span class="allapot allapot-elteres mt-1">≠ Eltér a mintától</span>`
+    : `<span class="allapot allapot-kerdes mt-1">Nem összevethető</span>`;
   let sor = `<tr class="border-t border-slate-100 ${m.allapot === "figyelmeztetes" ? "bg-amber-50" : ""}">
     <td class="p-3"><span class="text-xs text-slate-400 mr-1">${esc(m.id)}</span>${esc(m.megnevezes)}${fogalomJelek(m.megnevezes)}
       ${m.megjegyzes ? `<div class="text-xs text-amber-800 mt-1">${esc(m.megjegyzes)}</div>` : ""}</td>
-    <td class="p-3 text-right font-semibold text-lg whitespace-nowrap">${esc(ertekSzoveg(m))}</td>
+    <td class="p-3 text-right font-semibold text-lg whitespace-nowrap">${esc(ertekSzoveg(m))}${mintaHtml(m, elt)}</td>
     <td class="p-3 text-slate-600 text-sm">${esc(egyseg)}</td>
-    <td class="p-3"><span class="allapot ${ao}">${esc(as)}</span></td>
+    <td class="p-3"><div class="flex flex-col items-start gap-1"><span class="allapot ${ao}">${esc(as)}</span>${eltJel}</div></td>
     <td class="p-3 text-right"><button data-nyit="${esc(m.id)}" class="gomb gomb-masodlagos gomb-kicsi">${nyitott ? "Bezár" : "Honnan jön?"}</button></td></tr>`;
-  if (nyitott) sor += `<tr><td colspan="5" class="px-4 pb-4 bg-slate-50">${reszletHtml(m)}</td></tr>`;
+  if (nyitott) sor += `<tr><td colspan="5" class="px-4 pb-4 bg-slate-50">${elteresTeendo(m, elt)}${reszletHtml(m)}</td></tr>`;
   return sor;
+}
+
+function elteresTeendo(m, elt) {
+  if (!elt || !elt.osszevetheto) return "";
+  const teendo = kerdesbolJon(m.id)
+    ? `Az érték a cégvezető válaszából származik. Ha a válasz hibás, módosítsa a 2. lépésben, és mentse újra – az összevetés frissül.
+       <button type="button" data-ugras="2" class="gomb gomb-masodlagos gomb-kicsi ml-2">Vissza a kérdésekhez</button>`
+    : `Ellenőrizze a forrásdokumentumokat és a számítást lent. Ha a dokumentum alapján az érték hibás, javítsa kézzel, indoklással.`;
+  return `<div class="mt-3 p-3 rounded-xl bg-orange-50 border border-orange-200 text-sm">
+    <p class="font-semibold text-orange-900">Számolt érték: ${esc(mintaSzoveg(m, m.ertek))} · Minta: ${esc(mintaSzoveg(m, elt.minta))}</p>
+    <p class="text-orange-900 mt-1">${teendo}</p>
+    <p class="text-xs text-orange-800 mt-1">Az eltérés önmagában nem bizonyít hibát, a mintaértéket ne vegye át ellenőrzés nélkül.</p></div>`;
 }
 
 function reszletHtml(m) {

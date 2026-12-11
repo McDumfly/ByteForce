@@ -192,3 +192,47 @@ def test_demo_motor_tartalek():
     from app.motor import demo_eredmeny
     e = demo_eredmeny(str(CSOMAG / "mintacegek" / CEGEK["01"]), {})
     assert e["_demo"] is True and len(e["mezok"]) == 54
+
+
+def test_referencia_osszevetes_mintaceggel(kesz_ceg):
+    _, e = kesz_ceg
+    ref = e["referencia"]
+    assert ref["fajl"] == f"{CEGEK['01']}_referencia.json"
+    assert (ref["egyezik"], ref["osszes"], ref["pont"], ref["elteresek"]) == (54, 54, 30.0, [])
+
+
+def test_referencia_elteres_mintaertekkel_de_nem_veszi_at(kliens):
+    sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]}).json()["sid"]
+    kliens.post("/api/feldolgozas", json={"sid": sid})
+    e = kliens.post("/api/felulbiralas", json={"sid": sid, "mezo": "V01", "ertek": "740", "megjegyzes": "próba"}).json()
+    elteres = {x["id"]: x for x in e["referencia"]["elteresek"]}
+    assert elteres["V01"] == {"id": "V01", "ertek": 740, "minta": 733, "osszevetheto": True}
+    # megválaszolatlan kérdésnél az export alapértéke számít, a minta mellette látszik
+    assert elteres["P03"] == {"id": "P03", "ertek": False, "minta": True, "osszevetheto": True}
+    assert kliens.get(f"/api/export/json?sid={sid}").json()["ertekek"]["V01"] == 740
+
+
+def test_referencia_csak_azonos_cegre_es_formatumra(tmp_path, monkeypatch):
+    from app import config, referencia
+    (tmp_path / "04_Masik_referencia.json").write_text(
+        json.dumps({"formatum": "MKIK-ESG-2026", "ceg": "05", "ertekek": {}}), encoding="utf-8")
+    (tmp_path / "06_Rossz_referencia.json").write_text(
+        json.dumps({"formatum": "MAS", "ceg": "06", "ertekek": {}}), encoding="utf-8")
+    monkeypatch.setattr(config, "REFERENCIA", tmp_path)
+    assert referencia.betolt("04") is None
+    assert referencia.betolt("06") is None
+    assert referencia.betolt("07") is None
+
+
+def test_referencia_ervenytelen_mintaertek():
+    from app import config, referencia
+    mezo = config.mezo_map()["E01"]
+    assert referencia.egyezik(mezo, 78.5124, 78.512)
+    assert not referencia.egyezik(mezo, 78.5126, 78.512)
+    assert not referencia.egyezik(mezo, 78.512, "78.512")
+
+
+def test_demo_eredmenynel_nincs_referencia_osszevetes():
+    from app.motor import demo_eredmeny
+    from app.referencia import osszevet
+    assert osszevet(demo_eredmeny(str(CSOMAG / "mintacegek" / CEGEK["01"]), {})) is None

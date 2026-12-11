@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import config, dokumentumok, kimenet, motor, munkamenet
+from . import config, dokumentumok, kimenet, motor, munkamenet, referencia
 from .munkamenet import HibasKeres
 
 log = logging.getLogger("esg.app")
@@ -119,6 +119,7 @@ def _valasz(sid: str, a: dict) -> dict:
             k["valasz"] = a["valaszok"][k["id"]]
     e["sid"] = sid
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
+    e["referencia"] = referencia.osszevet(e)
     e["ai_beallitas"] = config.ai_beallitas()
     return e
 
