@@ -165,7 +165,7 @@ def vsme_pdf(eredmeny: dict) -> bytes:
     pdf.ln(2)
     pdf.cim("Feldolgozott dokumentumok", 13)
     for d in eredmeny.get("dokumentumok") or []:
-        mod = {"pdf_szoveg": "PDF szöveg", "ocr": "szkennelt – OCR", "llm": "AI-modell", "excel": "Excel"}.get(d.get("feldolgozas"), d.get("feldolgozas", ""))
+        mod = {"pdf_szoveg": "PDF szöveg", "ocr": "szkennelt – OCR", "llm": "AI-modell", "excel": "Excel", "kihagyva (másolat)": "Excel – másolat, kihagyva"}.get(d.get("feldolgozas"), d.get("feldolgozas", ""))
         pdf.szoveg(f"• {d.get('dokumentum')}  ({mod})", 8, SZURKE)
     pdf.ln(3)
     pdf.cim("Fontos tudnivaló", 12)

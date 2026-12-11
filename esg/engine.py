@@ -5,6 +5,7 @@ A nyelvi modell (ha be van kapcsolva) csak olyan szkennelt sorokat olvas ki, ame
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -50,7 +51,14 @@ ANOMALIA_LEIRAS = {
     "MERTEKEGYSEG_TONNA": "Hulladéktétel tonnában – egységesen tonnában összesítettük.",
     "MERTEKEGYSEG_DARAB_KG": "PB-gázt palackban (darab) számlázták – darab × 11,5 kg-mal számoltunk.",
     "MINIMALBER_ALATT": "Van munkavállaló, akinek az alapbére a (munkaidővel arányos) minimálbér alatt van.",
+    "EXCEL_DUPLIKALT": "Ugyanaz az Excel-tábla többször szerepel a feltöltésben – a másolatot kihagytuk, így semmit nem "
+                       "számoltunk kétszer. Ha a másolat véletlenül került be, a következő feltöltésből hagyja ki.",
+    "EXCEL_TOBB_TABLA": "Több azonos típusú, de eltérő tartalmú Excel-tábla van – alább látja, melyek ezek és hogyan "
+                        "számoltunk velük. Ha csak az egyik a hivatalos, töltse fel újra nélküle, vagy javítsa az érintett "
+                        "mutatót az Ellenőrzés lépésben.",
 }
+# a hivatalos kimenetbe csak a katalógusban szereplő anomáliakódok kerülhetnek (ellenorzo.py)
+KATALOGUS_KODOK = {a["kod"] for a in MEZOK.get("anomalia_kodok", [])}
 
 KERDESEK = [
     ("T03", ["T03"], "Van védett természeti terület (pl. Natura 2000) a telephelytől 1 km-en belül?", "igen_nem", None),
@@ -81,6 +89,73 @@ class Ctx:
 
     def s(self, field: str, doc: str, reszlet: str, ertek=None, egyseg: str = ""):
         self.src[field].append({"dokumentum": doc, "reszlet": reszlet, "ertek": ertek, "egyseg": egyseg})
+
+
+# ------------------------------------------------------------------ azonos típusú Excel-táblák
+
+# típus → (megnevezés a jelzésben, hogyan számolunk több, eltérő tartalmú táblával)
+EXCEL_TABLAK = {
+    "hr": ("Bérszámfejtési / létszám-összesítő", "a létszám- és béradatokat csak az elsőből ({elso}) vettük, "
+                                                  "a ledolgozott órákat mindegyikből összeadtuk"),
+    "baleset": ("Munkabaleseti nyilvántartás", "a baleseteket mindegyikből összeadtuk"),
+    "hulladek": ("Hulladék-nyilvántartás", "a tételeket mindegyikből összeadtuk"),
+    "flotta": ("Flottalista", "a járműveket rendszám szerint egyesítettük"),
+    "napelem": ("Napelemes termelési tábla", "a termelést mindegyikből összeadtuk"),
+}
+
+
+def _excel_ujjlenyomat(path: Path) -> str | None:
+    """A munkafüzet tartalmának (minden lap, minden nem üres sor) lenyomata; fájlnévtől, mentési időtől független."""
+    try:
+        import openpyxl
+
+        wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
+    except Exception:  # sérült vagy nem olvasható fájl: nem tekintjük másolatnak
+        return None
+    h = hashlib.sha256()
+    try:
+        for ws in wb.worksheets:
+            for row in ws.iter_rows(values_only=True):
+                ertekek = list(row)
+                while ertekek and (ertekek[-1] is None or not str(ertekek[-1]).strip()):
+                    ertekek.pop()  # a sor végi üres cellák a formázástól függnek, nem a tartalomtól
+                if ertekek:
+                    h.update(repr(ertekek).encode("utf-8") + b"\n")
+            h.update(b"\x00lap")
+    finally:
+        wb.close()
+    return h.hexdigest()
+
+
+def excel_tobbszoros(docs: list[Doc], ctx: Ctx) -> list[Doc]:
+    """Azonos típusú Excel-táblák kezelése, mielőtt a mutatók összeadódnának.
+
+    - Tartalmilag azonos másolat (pl. ugyanaz a fájl más néven vagy másik mappában): kihagyjuk, különben
+      a hulladék, a balesetek és a ledolgozott órák kétszer számolódnának. Jelzés: EXCEL_DUPLIKALT.
+    - Eltérő tartalmú, azonos típusú táblák: maradnak, de a jelzés felsorolja őket és megmondja,
+      hogyan számoltunk velük (EXCEL_TOBB_TABLA).
+    """
+    excel = [d for d in docs if d.tipus in EXCEL_TABLAK and d.ext in (".xlsx", ".xlsm")]
+    kihagy: set[int] = set()
+    elso_ujj: dict[tuple[str, str], Doc] = {}
+    # az eredetinek a másolatnak nem látszó, sekélyebb mappában lévő fájlt tartjuk meg
+    masolat_jel = re.compile(r"\(\d+\)|m[aá]solat|copy|kopie|\bold\b|\bregi\b", re.I)
+    for d in sorted(excel, key=lambda d: (bool(masolat_jel.search(_norm(Path(d.rel).stem))),
+                                          len(Path(d.rel).parts), d.rel)):
+        u = _excel_ujjlenyomat(d.path)
+        if u is None:
+            continue
+        eredeti = elso_ujj.setdefault((d.tipus, u), d)
+        if eredeti is not d:
+            kihagy.add(id(d))
+            d.feldolgozas = "kihagyva (másolat)"
+            ctx.a("EXCEL_DUPLIKALT", f"{d.rel} ugyanaz, mint {eredeti.rel} – csak egyszer számoltuk")
+    for tipus, (nev, mod) in EXCEL_TABLAK.items():
+        maradt = [d.rel for d in excel if d.tipus == tipus and id(d) not in kihagy]
+        if len(maradt) > 1:
+            lista = ", ".join(maradt[:3]) + (f" és további {len(maradt) - 3}" if len(maradt) > 3 else "")
+            ctx.a("EXCEL_TOBB_TABLA", f"{nev} {len(maradt)} fájlban: {lista} – {mod.format(elso=maradt[0])}")
+    return [d for d in docs if id(d) not in kihagy]
 
 
 # ------------------------------------------------------------------ energia: közművek
@@ -412,9 +487,10 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
     answers = {k: v for k, v in (answers or {}).items() if v is not None and v != ""}
     if use_llm is None:
         use_llm = llm.enabled()
-    docs = load_docs(base)
+    osszes_doc = load_docs(base)
     ceg = _cegadatok(base)
     ctx = Ctx()
+    docs = excel_tobbszoros(osszes_doc, ctx)
     V: dict[str, float | int | bool | None] = {}
 
     # ---- flotta
@@ -605,7 +681,7 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
             V[k] = v["ertek"]
             ctx.s(k, "kézzel módosítva", f"Kézi módosítás: {v['ertek']} – indok: {v.get('indok', '')}")
 
-    return _result(base, ceg, docs, V, ctx, use_llm)
+    return _result(base, ceg, osszes_doc, V, ctx, use_llm)  # a kihagyott másolatok is látszanak a dokumentumlistában
 
 
 # ------------------------------------------------------------------ hulladék, HR, baleset
@@ -838,6 +914,6 @@ def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: 
         "anomaliak": anomaliak + ctx.jelzesek,
         "kerdesek": ctx.kerdesek,
         "dokumentumok": [{"dokumentum": d.rel, "tipus": d.tipus, "feldolgozas": d.feldolgozas, "szkennelt": d.szkennelt} for d in docs],
-        "kimenet": {"formatum": "MKIK-ESG-2026", "ceg": azon, "ertekek": ertekek, "anomaliak": sorted(ctx.anom.keys()), "forrasok": forrasok},
+        "kimenet": {"formatum": "MKIK-ESG-2026", "ceg": azon, "ertekek": ertekek, "anomaliak": sorted(k for k in ctx.anom if k in KATALOGUS_KODOK), "forrasok": forrasok},
         "ai": llm.status(used=use_llm),
     }

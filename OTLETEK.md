@@ -9,6 +9,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 - Megvalósítva: **3. A feldolgozási jelzések vezessenek az érintett mutatókhoz**: a „Ezekre figyeljen” kártyákon az érintett mutatók gombjai (a sort megnyitják és kiemelik), a sorokban „⚠ Jelzés” visszahivatkozás (`kimenet.anomalia_mezok`).
 - Megvalósítva: **4. A vállalat feldolgozása induljon külön megerősítéssel**: feltöltés után a talált cég(ek) és a „Feldolgozás indítása” gomb; több cégnél kötelező választás (a szerver is megköveteli), a mintacég egy kattintás marad (`munkamenet.cegek`, `ceg_valaszt`).
 - Megvalósítva: **5. Az érvénytelen hiánypótló válasz javítható maradjon**: hibás válasznál nem indul újraszámolás, a beírt érték megmarad, a mező alatt a javítás módja, fölötte a javítandók száma; a szerver is típus szerint ellenőriz, és hibánál semmit nem ment (`munkamenet.valaszok_ertelmez`).
+- Megvalósítva: **6. Egyértelmű figyelmeztetés, ha több azonos típusú Excel-táblázat található**: a main-en a második tábla csendben hozzáadódott (dupla hulladék, baleset, ledolgozott óra). Most a tartalmilag azonos másolatot kihagyja (EXCEL_DUPLIKALT), az eltérő tartalmú azonos típusú táblákat felsorolja, és leírja, hogyan számolt velük (EXCEL_TOBB_TABLA). Mindkét jelzés az érintett mutatókhoz kötődik (`engine.excel_tobbszoros`).
 - **20. Kimaradó üzemanyag-tételek jelzése.** A feldolgozás kivonatonként megmutatja a kihagyott sorok számát és okát.
 - **32. A feltöltési korlát előzetes jelzése.** A felület ellenőrzi a fájlok összméretét a FastAPI 200 MiB-os korlátja alapján, és HTTP 413 esetén megadja a teendőt.
 - **44. Használhatatlan referencia jelzése.** Az összevetés megnevezi a fájlt és a hiba okát, és jelzi, hol javítható.
@@ -29,7 +30,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 | 7 | [Eltérő referenciaértékek jelzése letöltés előtt](#7) | 74 | 45 perc | codex-1 | döntésre vár |
 | 35 | [A ZIP mérethiba nevezze meg az átlépett korlátot](#35) | 74 | 35 perc | codex-1 | döntésre vár |
 | 36 | [A ZIP-méretkorlát hibái nevezzék meg a határt, a tényleges értéket és a teendőt](#36) | 74 | 30 perc | claude-1 | döntésre vár |
-| 6 | [Egyértelmű figyelmeztetés, ha több azonos típusú Excel-táblázat található (a konfliktusos fájlok felsorolásával)](#6) | 72 | 35 perc | claude-1 | döntésre vár |
+| 6 | [Egyértelmű figyelmeztetés, ha több azonos típusú Excel-táblázat található (a konfliktusos fájlok felsorolásával)](#6) | 72 | 35 perc | claude-1 | megvalósítva |
 | 8 | [Hiányzó fejlécek megnevezése a „Hiányzik a(z) … táblázat” figyelmeztetésben](#8) | 72 | 60 perc | claude-1 | döntésre vár |
 | 11 | [A kihagyott ismétlődő számlák kapjanak ellenőrizhető jelzést](#11) | 72 | 25 perc | codex-1 | döntésre vár |
 | 16 | [A cégazonosítási hibák nevezzék meg az érintett mappákat és a teendőt](#16) | 72 | 25 perc | claude-1 | döntésre vár |
@@ -185,7 +186,7 @@ A getDraftAnswers() valóban kihagyja az üres vagy böngésző szerint érvény
 <a id="6"></a>
 ### 6. Egyértelmű figyelmeztetés, ha több azonos típusú Excel-táblázat található (a konfliktusos fájlok felsorolásával)
 
-Pont: **72** · Szerző: claude-1 · Becsült idő: 35 perc
+Pont: **72** · Szerző: claude-1 · Becsült idő: 35 perc · **Megvalósítva**
 
 **Probléma:** Felhasználó: a versenyző vagy tesztelő, aki a cég ESG-mutatóit számoltatja a szervezői ZIP-ből. Feladat: a hulladék, létszám, ledolgozott órák és munkabalesetek táblázatokból a mutatók kiszámítása. Elakadás: ha ugyanolyan fejlécű táblázat két helyen szerepel (például két munkafüzetben vagy lapon), az esg/workbooks.py:63-66 kiveszi a táblázatot a feldolgozásból, és a :85 sor csak ennyit üzen: „Több X táblázat található. Adj meg egy forrást ehhez a mutatóhoz.” A felhasználó nem látja, melyik fájlok ütköznek, és azt sem, hol adhat meg „forrást”. A felületen nem találtam ilyen mezőt (a repóban a „forrást” szöveg csak ebben a sorban szerepel). A mutató emiatt hiányzik, és a felhasználó találgat. A hiány és a találgatás gyakorisága feltételezés, nem mért adat.
 

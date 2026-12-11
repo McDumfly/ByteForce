@@ -449,11 +449,18 @@ function rajzolEllenorzes() {
   benchmarkBetolt();
 
   const an = e.anomaliak || [];
+  // több érintett dokumentum (pl. ütköző Excel-táblák) soronként, egyébként egy sor
+  const dokumentumSorok = (s) => {
+    const sorok = String(s || "").split("; ").map((x) => x.trim()).filter(Boolean);
+    if (!sorok.length) return "";
+    if (sorok.length === 1) return `<p class="text-sm text-amber-800 mt-1">Dokumentum: ${esc(sorok[0])}</p>`;
+    return `<ul class="text-sm text-amber-800 mt-1 list-disc pl-5 space-y-0.5">${sorok.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+  };
   const nev = (id) => (mezok.find((m) => m.id === id) || {}).megnevezes || "";
   $("#anomaliak").innerHTML = an.length ? `<h3 class="text-lg font-bold">Ezekre figyeljen (${an.length})</h3>` + an.map((a, i) =>
     `<div id="jelzes-${i}" class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300">
       <p class="font-semibold text-amber-900">⚠ ${esc(a.leiras)}</p>
-      ${a.dokumentum ? `<p class="text-sm text-amber-800 mt-1">Dokumentum: ${esc(a.dokumentum)}</p>` : ""}
+      ${dokumentumSorok(a.dokumentum)}
       ${(a.mezok || []).length
         ? `<div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-amber-900"><span>Érintett mutató:</span>${a.mezok.map((id) =>
             `<button type="button" data-mutat="${esc(id)}" class="gomb gomb-masodlagos gomb-kicsi" title="A mutató megnyitása a forrásokkal">${esc(id)} ${esc(nev(id))} →</button>`).join("")}</div>`
@@ -483,7 +490,7 @@ function rajzolEllenorzes() {
   $("#temak").querySelectorAll("[data-visszaallit]").forEach((b) => b.addEventListener("click", () => visszaallit(b.dataset.visszaallit)));
 
   $("#doklista").innerHTML = (e.dokumentumok || []).map((d) => {
-    const mod = { json: "cégadatok", pdf_szoveg: "PDF-szöveg", ocr: "szkennelt kép – szövegfelismerés (OCR)", llm: "AI-modell olvasta", excel: "Excel" }[d.feldolgozas] || d.feldolgozas || "";
+    const mod = { json: "cégadatok", pdf_szoveg: "PDF-szöveg", ocr: "szkennelt kép – szövegfelismerés (OCR)", llm: "AI-modell olvasta", excel: "Excel", "kihagyva (másolat)": "Excel – tartalmilag azonos másolat, kihagytuk" }[d.feldolgozas] || d.feldolgozas || "";
     return `<li>📄 ${esc(d.dokumentum)} <span class="text-slate-500">– ${esc(mod)}${d.szkennelt ? " · szkennelt" : ""}</span></li>`;
   }).join("") || "<li>–</li>";
 }

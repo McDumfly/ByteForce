@@ -439,3 +439,65 @@ def test_valasz_magyar_formatumban_es_ures_kimarad(kliens):
     from app import munkamenet
     assert munkamenet.allapot(sid)["valaszok"] == {"C01": 2, "C02": 1234.5, "P01": True}
     assert e["kimenet"]["ertekek"]["C01"] == 2
+
+
+def _excel_tobbszoros_zip(eltero: bool = False) -> bytes:
+    """A 01-es cég csomagja, benne a hulladék- és a balesettábla másolatával (eltérő tartalommal is)."""
+    import openpyxl
+
+    forras = CSOMAG / "mintacegek" / CEGEK["01"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for p in forras.rglob("*"):
+            if p.is_file() and p.name != "tulajdonosi_valaszok.md":
+                z.write(p, f"ceg/{p.relative_to(forras).as_posix()}")
+        z.write(forras / "hr" / "munkabaleseti_nyilvantartas_2025.xlsx", "ceg/regi/munkabaleseti_nyilvantartas_masolat.xlsx")
+        hull = forras / "hulladek" / "hulladekatadasi_igazolasok_2025.xlsx"
+        if eltero:
+            wb = openpyxl.load_workbook(hull)
+            ws = wb.active
+            sor = [c.value for c in next(r for r in ws.iter_rows(min_row=2) if any(isinstance(c.value, (int, float)) for c in r))]
+            ws.append(sor)  # egy tétellel több: tartalmilag eltérő tábla
+            tmp = io.BytesIO(); wb.save(tmp)
+            z.writestr("ceg/hulladek/hulladek_kiegeszites.xlsx", tmp.getvalue())
+        else:
+            z.write(hull, "ceg/hulladek/hulladek_2025 (1).xlsx")
+    return buf.getvalue()
+
+
+def _excel_futtat(kliens, adat: bytes) -> dict:
+    sid = kliens.post("/api/ceg", files=[("files", ("ceg.zip", adat, "application/zip"))]).json()["sid"]
+    return kliens.post("/api/feldolgozas", json={"sid": sid}).json() | {"sid": sid}
+
+
+def test_azonos_excel_masolat_nem_szamolodik_ketszer(kliens):
+    e = _excel_futtat(kliens, _excel_tobbszoros_zip())
+    ref = json.loads((CSOMAG / "fejlesztesi_referencia" / f"{CEGEK['01']}_referencia.json").read_text(encoding="utf-8"))
+    for k in ("H01", "H04", "S01", "S03"):
+        assert e["kimenet"]["ertekek"][k] == pytest.approx(ref["ertekek"][k], abs=0.01), k
+    an = next(a for a in e["anomaliak"] if a["kod"] == "EXCEL_DUPLIKALT")
+    dok = an["dokumentum"].replace("\\", "/")
+    assert "regi/munkabaleseti_nyilvantartas_masolat.xlsx ugyanaz, mint hr/munkabaleseti_nyilvantartas_2025.xlsx" in dok
+    assert "hulladek/hulladek_2025 (1).xlsx" in dok
+    assert {"H01", "S01"} <= set(an["mezok"])
+    kihagyott = {d["dokumentum"].replace("\\", "/") for d in e["dokumentumok"] if d["feldolgozas"] == "kihagyva (másolat)"}
+    assert kihagyott == {"regi/munkabaleseti_nyilvantartas_masolat.xlsx", "hulladek/hulladek_2025 (1).xlsx"}
+    # a hivatalos kimenetbe nem kerül ismeretlen anomáliakód
+    assert "EXCEL_DUPLIKALT" not in e["kimenet"]["anomaliak"]
+    assert "EXCEL_DUPLIKALT" not in kliens.get(f"/api/export/json?sid={e['sid']}").json()["anomaliak"]
+
+
+def test_eltero_azonos_tipusu_excel_tablak_felsorolva(kliens):
+    e = _excel_futtat(kliens, _excel_tobbszoros_zip(eltero=True))
+    an = next(a for a in e["anomaliak"] if a["kod"] == "EXCEL_TOBB_TABLA")
+    dok = an["dokumentum"].replace("\\", "/")
+    assert dok.startswith("Hulladék-nyilvántartás 2 fájlban:")
+    assert "hulladek/hulladek_kiegeszites.xlsx" in dok and "hulladek/hulladekatadasi_igazolasok_2025.xlsx" in dok
+    assert "összeadtuk" in dok and "H01" in an["mezok"]
+
+
+def test_mintacegeknel_nincs_excel_jelzes(kliens):
+    for cid in ("01", "02", "03"):
+        sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK[cid]}).json()["sid"]
+        e = kliens.post("/api/feldolgozas", json={"sid": sid}).json()
+        assert not [a for a in e["anomaliak"] if a["kod"].startswith("EXCEL_")], cid
