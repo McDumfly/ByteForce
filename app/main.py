@@ -1,0 +1,208 @@
+"""ESG-asszisztens KKV-knak – webes felület (FastAPI).
+
+Indítás: uvicorn app.main:app --reload   (vagy: docker compose up --build)
+"""
+from __future__ import annotations
+
+import json
+import logging
+from datetime import datetime
+from typing import Any
+
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from pydantic import BaseModel
+
+from . import config, dokumentumok, kimenet, motor, munkamenet
+from .munkamenet import HibasKeres
+
+log = logging.getLogger("esg.app")
+app = FastAPI(title="ESG-asszisztens KKV-knak", version="1.0")
+app.mount("/static", StaticFiles(directory=config.APP_DIR / "static"), name="static")
+sablonok = Jinja2Templates(directory=config.APP_DIR / "templates")
+
+MAX_FELTOLTES = 200 * 1024 * 1024  # 200 MB összesen
+
+
+@app.exception_handler(HibasKeres)
+async def _hibas_keres(_: Request, e: HibasKeres):
+    return JSONResponse({"hiba": str(e)}, status_code=400)
+
+
+@app.exception_handler(Exception)
+async def _varatlan(_: Request, e: Exception):
+    log.exception("Váratlan hiba")
+    return JSONResponse({"hiba": f"Váratlan hiba történt a feldolgozás közben ({type(e).__name__}: {e})."},
+                        status_code=500)
+
+
+# --------------------------------------------------------------------------
+# Oldal és meta
+# --------------------------------------------------------------------------
+@app.get("/", response_class=HTMLResponse)
+def oldal(request: Request):
+    return sablonok.TemplateResponse(request, "index.html", {})
+
+
+@app.get("/api/meta")
+def meta():
+    return {
+        "mintacegek": munkamenet.mintacegek(),
+        "temak": [{"elotag": e, "nev": n, "vsme": b} for e, n, b in kimenet.TEMAK],
+        "fogalmak": kimenet.FOGALMAK,
+        "ai": config.ai_beallitas(),
+        "kerdoiv_sablon": config.kerdoiv_sablon_utvonal().name,
+    }
+
+
+# --------------------------------------------------------------------------
+# 1. Feltöltés
+# --------------------------------------------------------------------------
+@app.post("/api/ceg")
+async def ceg_feltoltes(
+    files: list[UploadFile] | None = File(None),
+    paths: list[str] | None = Form(None),
+    mintaceg: str | None = Form(None),
+):
+    if not files and not mintaceg:
+        raise HibasKeres("Nem érkezett fájl. Húzza ide a cég mappáját, vagy válasszon mintacéget.")
+    sid = munkamenet.uj()
+    if mintaceg:
+        munkamenet.mintaceg_masol(sid, mintaceg)
+    osszes = 0
+    for i, f in enumerate(files or []):
+        tartalom = await f.read()
+        osszes += len(tartalom)
+        if osszes > MAX_FELTOLTES:
+            raise HibasKeres("A feltöltés túl nagy (legfeljebb 200 MB).")
+        rel = paths[i] if paths and i < len(paths) and paths[i] else (f.filename or f"fajl_{i}")
+        munkamenet.fajl_ment(sid, rel, tartalom)
+    lista = munkamenet.fajl_lista(sid)
+    if not lista:
+        raise HibasKeres("A feltöltésben nem találtunk feldolgozható fájlt.")
+    return {"sid": sid, "fajlok": lista, "ceg_mappa": munkamenet.ceg_mappa(sid).name}
+
+
+# --------------------------------------------------------------------------
+# 2–3. Feldolgozás, válaszok, felülbírálás
+# --------------------------------------------------------------------------
+class FeldolgozasKeres(BaseModel):
+    sid: str
+    valaszok: dict[str, Any] | None = None
+
+
+class FelulbiralasKeres(BaseModel):
+    sid: str
+    mezo: str
+    ertek: Any = None
+    megjegyzes: str = ""
+    torles: bool = False
+
+
+def _futtat(sid: str) -> dict:
+    a = munkamenet.allapot(sid)
+    eredmeny = motor.futtat(str(munkamenet.ceg_mappa(sid)), a.get("valaszok") or {})
+    a["eredmeny"] = eredmeny
+    munkamenet.allapot_ment(sid, a)
+    return _valasz(sid, a)
+
+
+def _valasz(sid: str, a: dict) -> dict:
+    e = munkamenet.alkalmaz(a.get("eredmeny"), a.get("felulbiralasok") or {})
+    if e is None:
+        raise HibasKeres("Még nem történt feldolgozás.")
+    # a már megadott válaszok visszaírása a kérdésekbe (ha a motor nem tenné)
+    for k in e.get("kerdesek", []):
+        if k.get("valasz") is None and k["id"] in (a.get("valaszok") or {}):
+            k["valasz"] = a["valaszok"][k["id"]]
+    e["sid"] = sid
+    e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
+    e["ai_beallitas"] = config.ai_beallitas()
+    return e
+
+
+@app.post("/api/feldolgozas")
+def feldolgozas(k: FeldolgozasKeres):
+    if k.valaszok is not None:
+        a = munkamenet.allapot(k.sid)
+        a["valaszok"] = {**(a.get("valaszok") or {}), **k.valaszok}
+        munkamenet.allapot_ment(k.sid, a)
+    return _futtat(k.sid)
+
+
+@app.post("/api/valaszok")
+def valaszok(k: FeldolgozasKeres):
+    a = munkamenet.allapot(k.sid)
+    tiszta = {kid: v for kid, v in (k.valaszok or {}).items() if v is not None and v != ""}
+    a["valaszok"] = {**(a.get("valaszok") or {}), **tiszta}
+    munkamenet.allapot_ment(k.sid, a)
+    return _futtat(k.sid)
+
+
+@app.post("/api/felulbiralas")
+def felulbiralas(k: FelulbiralasKeres):
+    a = munkamenet.allapot(k.sid)
+    fb = a.setdefault("felulbiralasok", {})
+    if k.torles:
+        fb.pop(k.mezo, None)
+    else:
+        mezo = config.mezo_map().get(k.mezo)
+        if not mezo:
+            raise HibasKeres("Ismeretlen mező.")
+        if not k.megjegyzes.strip():
+            raise HibasKeres("Kérjük, írja le röviden, miért módosítja az értéket (ez kerül a forrás mellé).")
+        fb[k.mezo] = {"ertek": munkamenet.ertek_ertelmez(mezo, k.ertek), "megjegyzes": k.megjegyzes.strip(),
+                      "ido": datetime.now().isoformat(timespec="minutes")}
+    munkamenet.allapot_ment(k.sid, a)
+    return _valasz(k.sid, a)
+
+
+@app.get("/api/eredmeny")
+def eredmeny(sid: str):
+    return _valasz(sid, munkamenet.allapot(sid))
+
+
+# --------------------------------------------------------------------------
+# 4. Letöltések
+# --------------------------------------------------------------------------
+def _kesz(sid: str) -> dict:
+    return _valasz(sid, munkamenet.allapot(sid))
+
+
+def _fajlnev(e: dict, utotag: str) -> str:
+    c = (e.get("kimenet") or {}).get("ceg") or e.get("ceg", {}).get("azonosito") or "ceg"
+    return f"ESG_{c}_{utotag}"
+
+
+def _letoltes(tartalom: bytes, nev: str, tipus: str) -> Response:
+    return Response(tartalom, media_type=tipus, headers={"Content-Disposition": f'attachment; filename="{nev}"'})
+
+
+@app.get("/api/export/json")
+def export_json(sid: str):
+    e = _kesz(sid)
+    adat = json.dumps(kimenet.mkik_json(e), ensure_ascii=False, indent=2).encode("utf-8")
+    return _letoltes(adat, _fajlnev(e, "MKIK-ESG-2026.json"), "application/json")
+
+
+@app.get("/api/export/csv")
+def export_csv(sid: str):
+    e = _kesz(sid)
+    return _letoltes(kimenet.mkik_csv(e).encode("utf-8"), _fajlnev(e, "MKIK-ESG-2026.csv"), "text/csv; charset=utf-8")
+
+
+@app.get("/api/export/pdf")
+def export_pdf(sid: str):
+    e = _kesz(sid)
+    return _letoltes(dokumentumok.vsme_pdf(e), _fajlnev(e, "VSME_jelentes.pdf"), "application/pdf")
+
+
+@app.get("/api/export/kerdoiv")
+def export_kerdoiv(sid: str, formatum: str = "pdf"):
+    e = _kesz(sid)
+    if formatum == "xlsx":
+        return _letoltes(dokumentumok.kerdoiv_xlsx(e), _fajlnev(e, "kerdoiv.xlsx"),
+                         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return _letoltes(dokumentumok.kerdoiv_pdf(e), _fajlnev(e, "kerdoiv.pdf"), "application/pdf")

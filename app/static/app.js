@@ -1,0 +1,347 @@
+// ESG-asszisztens – egyoldalas felület (vanilla JS)
+"use strict";
+
+const A = { sid: null, eredmeny: null, meta: null, lepes: 1, valaszok: {}, nyitott: new Set() };
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ---------------------------------------------------------------- segédek
+function huSzam(x, d) {
+  if (x === null || x === undefined) return "–";
+  return new Intl.NumberFormat("hu-HU", { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).format(x);
+}
+function ertekSzoveg(m) {
+  if (m.ertek === null || m.ertek === undefined) return "nincs adat";
+  if (m.tipus === "logikai") return m.ertek ? "igen" : "nem";
+  return huSzam(m.ertek, m.tizedes);
+}
+function hiba(uzenet) {
+  const h = $("#hiba");
+  if (!uzenet) { h.classList.add("hidden"); return; }
+  h.innerHTML = `<b>Hiba:</b> ${esc(uzenet)}`;
+  h.classList.remove("hidden");
+  h.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function tolt(be, szoveg) {
+  $("#tolto").classList.toggle("hidden", !be);
+  if (szoveg) $("#tolto-szoveg").textContent = szoveg;
+}
+async function api(url, opciok = {}) {
+  const r = await fetch(url, opciok);
+  let adat = null;
+  try { adat = await r.json(); } catch { /* nem JSON */ }
+  if (!r.ok) throw new Error((adat && adat.hiba) || `A szerver hibát jelzett (${r.status}).`);
+  return adat;
+}
+const postJson = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+function tarol(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* privát mód */ } }
+function olvas(k) { try { return localStorage.getItem(k); } catch { return null; } }
+
+// ---------------------------------------------------------------- AI-chip
+function aiChip() {
+  const ai = (A.eredmeny && A.eredmeny.ai) || (A.meta && A.meta.ai) || { szolgaltato: "nincs" };
+  const beall = (A.eredmeny && A.eredmeny.ai_beallitas) || (A.meta && A.meta.ai) || {};
+  const chip = $("#ai-chip");
+  const nev = ai.nev || ai.modell || beall.modell || beall.host || "ismeretlen";
+  let osztaly = "chip-zold", szoveg = "AI kikapcsolva – minden a gépen marad";
+  if (ai.szolgaltato === "helyi") {
+    osztaly = "chip-kek"; szoveg = `Helyi modell (${nev}) – az adatok nem hagyják el a gépet`;
+  } else if (ai.szolgaltato === "kulso") {
+    const szolg = [beall.host, ai.modell || beall.modell].filter(Boolean).join(", ") || nev;
+    osztaly = "chip-piros"; szoveg = `Külső AI-szolgáltató: ${szolg} – a szkennelt dokumentum képe elhagyja a gépet`;
+  }
+  if (A.eredmeny && ai.szolgaltato !== "nincs" && ai.hasznalt === false) szoveg += " (ennél a cégnél nem kellett)";
+  chip.className = `chip ${osztaly}`;
+  chip.title = ai.leiras || "Hová kerülnek az adatok?";
+  chip.textContent = szoveg;
+}
+
+// ---------------------------------------------------------------- lépések
+function lepesElerheto(n) {
+  if (n === 1) return true;
+  return !!A.eredmeny;
+}
+function ugras(n) {
+  if (!lepesElerheto(n)) return;
+  A.lepes = n;
+  for (let i = 1; i <= 4; i++) $(`#lepes-${i}`).classList.toggle("hidden", i !== n);
+  document.querySelectorAll("#lepesek .lepes").forEach((b) => {
+    const i = Number(b.dataset.lepes);
+    b.classList.toggle("aktiv", i === n);
+    b.classList.toggle("kesz", i < n);
+    b.disabled = !lepesElerheto(i);
+  });
+  $("#halado").style.width = `${n * 25}%`;
+  if (n === 2) rajzolKerdesek();
+  if (n === 3) rajzolEllenorzes();
+  if (n === 4) rajzolLetoltes();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+// ---------------------------------------------------------------- 1. feltöltés
+async function bejarBejegyzes(entry, ut, ki) {
+  if (entry.isFile) {
+    await new Promise((ok) => entry.file((f) => { ki.push([f, ut + f.name]); ok(); }, ok));
+  } else if (entry.isDirectory) {
+    const olvaso = entry.createReader();
+    let tetelek;
+    do {
+      tetelek = await new Promise((ok) => olvaso.readEntries(ok, () => ok([])));
+      for (const e of tetelek) await bejarBejegyzes(e, ut + entry.name + "/", ki);
+    } while (tetelek.length);
+  }
+}
+
+async function feltolt(parok) {
+  hiba(null);
+  if (!parok.length) return hiba("Nem választott ki fájlt.");
+  const fd = new FormData();
+  for (const [f, ut] of parok) { fd.append("files", f, f.name); fd.append("paths", ut); }
+  await feltoltesKuldes(fd, `${parok.length} fájl feltöltése…`);
+}
+
+async function feltoltesKuldes(fd, szoveg) {
+  try {
+    tolt(true, szoveg);
+    const r = await api("/api/ceg", { method: "POST", body: fd });
+    A.sid = r.sid; tarol("esg_sid", r.sid);
+    A.valaszok = {}; A.nyitott.clear();
+    $("#feltoltott").classList.remove("hidden");
+    $("#feltoltott").innerHTML = `<p class="font-semibold">✓ ${r.fajlok.length} fájl megérkezett (${esc(r.ceg_mappa)}).</p>`;
+    tolt(true, "Dokumentumok feldolgozása, számítás…");
+    A.eredmeny = await postJson("/api/feldolgozas", { sid: A.sid });
+    frissit();
+    const nyitott = (A.eredmeny.kerdesek || []).filter((k) => k.valasz === null || k.valasz === undefined);
+    ugras(nyitott.length ? 2 : 3);
+  } catch (e) { hiba(e.message); } finally { tolt(false); }
+}
+
+function feltoltesBeallit() {
+  const dz = $("#dropzone");
+  ["dragenter", "dragover"].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("bg-emerald-100"); }));
+  dz.addEventListener("dragleave", () => dz.classList.remove("bg-emerald-100"));
+  dz.addEventListener("drop", async (e) => {
+    e.preventDefault(); dz.classList.remove("bg-emerald-100");
+    const parok = [];
+    const items = [...(e.dataTransfer.items || [])];
+    const bejegyzesek = items.map((it) => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+    if (bejegyzesek.length) { for (const be of bejegyzesek) await bejarBejegyzes(be, "", parok); }
+    else for (const f of e.dataTransfer.files) parok.push([f, f.name]);
+    feltolt(parok);
+  });
+  $("#mappa-input").addEventListener("change", (e) => feltolt([...e.target.files].map((f) => [f, f.webkitRelativePath || f.name])));
+  $("#fajl-input").addEventListener("change", (e) => feltolt([...e.target.files].map((f) => [f, f.name])));
+  $("#mintaceg-gomb").addEventListener("click", () => {
+    const fd = new FormData(); fd.append("mintaceg", $("#mintaceg").value);
+    feltoltesKuldes(fd, "Mintacég betöltése…");
+  });
+}
+
+// ---------------------------------------------------------------- 2. kérdések
+function rajzolKerdesek() {
+  const kerdesek = A.eredmeny.kerdesek || [];
+  const hely = $("#kerdesek");
+  if (!kerdesek.length) { hely.innerHTML = `<div class="p-5 bg-white rounded-2xl border">Minden adatot megtaláltunk a dokumentumokban, nincs kérdésünk. 🎉</div>`; return; }
+  hely.innerHTML = kerdesek.map((k, i) => {
+    const v = k.id in A.valaszok ? A.valaszok[k.id] : k.valasz;
+    let bevitel;
+    if (k.tipus === "igen_nem") {
+      bevitel = `<div class="flex gap-3 mt-3">
+        <button type="button" class="igen-nem ${v === true ? "valasztott-igen" : ""}" data-k="${esc(k.id)}" data-v="igen">Igen</button>
+        <button type="button" class="igen-nem ${v === false ? "valasztott-nem" : ""}" data-k="${esc(k.id)}" data-v="nem">Nem</button></div>`;
+    } else {
+      bevitel = `<div class="flex items-center gap-3 mt-3">
+        <input type="text" inputmode="${k.tipus === "egesz" ? "numeric" : "decimal"}" data-szam="${esc(k.id)}" value="${v ?? ""}"
+          class="text-xl w-48 border-2 border-slate-300 rounded-xl px-3 py-2" placeholder="pl. 0">
+        <span class="text-lg text-slate-600">${esc(k.mertekegyseg || "")}</span></div>`;
+    }
+    const mezok = (k.mezok || []).map((id) => {
+      const m = A.eredmeny.mezok.find((x) => x.id === id);
+      return m ? `${esc(id)} ${esc(m.megnevezes)}` : esc(id);
+    }).join(", ");
+    return `<div class="p-5 bg-white rounded-2xl border border-slate-200">
+      <p class="text-sm text-slate-500">${i + 1}. kérdés / ${kerdesek.length}</p>
+      <p class="text-lg font-semibold">${esc(k.kerdes)}${fogalomJelek(k.kerdes)}</p>
+      ${bevitel}
+      <p class="text-xs text-slate-500 mt-2">Erre a mezőre kell: ${mezok}</p></div>`;
+  }).join("");
+  hely.querySelectorAll(".igen-nem").forEach((b) => b.addEventListener("click", () => {
+    A.valaszok[b.dataset.k] = b.dataset.v === "igen";
+    rajzolKerdesek();
+  }));
+  hely.querySelectorAll("[data-szam]").forEach((inp) => inp.addEventListener("input", () => {
+    const s = inp.value.trim().replace(/\s/g, "").replace(",", ".");
+    if (s === "") delete A.valaszok[inp.dataset.szam]; else A.valaszok[inp.dataset.szam] = Number(s);
+  }));
+}
+
+async function valaszokKuld() {
+  hiba(null);
+  const kerdesek = A.eredmeny.kerdesek || [];
+  // a számmezőket beküldéskor is kiolvassuk (ne csak az input eseményre hagyatkozzunk)
+  document.querySelectorAll("#kerdesek [data-szam]").forEach((inp) => {
+    const s = inp.value.trim().replace(/\s/g, "").replace(",", ".");
+    if (s !== "" && !Number.isNaN(Number(s))) A.valaszok[inp.dataset.szam] = Number(s);
+  });
+  const hianyzo = kerdesek.filter((k) => !(k.id in A.valaszok) && (k.valasz === null || k.valasz === undefined));
+  if (hianyzo.length && !confirm(`${hianyzo.length} kérdésre még nem válaszolt. Ezek a mezők üresen maradnak. Továbblép?`)) return;
+  try {
+    tolt(true, "Válaszok mentése, újraszámolás…");
+    A.eredmeny = await postJson("/api/valaszok", { sid: A.sid, valaszok: A.valaszok });
+    frissit(); ugras(3);
+  } catch (e) { hiba(e.message); } finally { tolt(false); }
+}
+
+// ---------------------------------------------------------------- 3. ellenőrzés
+function fogalomJelek(szoveg) {
+  const f = (A.meta && A.meta.fogalmak) || {};
+  return Object.keys(f).filter((k) => szoveg && szoveg.includes(k))
+    .map((k) => `<span class="fogalom" title="${esc(k)}: ${esc(f[k])}" tabindex="0" aria-label="${esc(k)}: ${esc(f[k])}">?</span>`).join("");
+}
+const ALLAPOT = {
+  ok: ["allapot-ok", "✓ Rendben"],
+  figyelmeztetes: ["allapot-figyelmeztetes", "⚠ Ellenőrizze"],
+  kerdes: ["allapot-kerdes", "? Hiányzik"],
+  kezi: ["allapot-kezi", "✎ Kézzel módosítva"],
+};
+
+function rajzolEllenorzes() {
+  const e = A.eredmeny;
+  const mezok = e.mezok || [];
+  const db = (a) => mezok.filter((m) => m.allapot === a).length;
+  $("#osszegzes").innerHTML = [
+    ["allapot-ok", `${db("ok")} érték rendben`],
+    ["allapot-figyelmeztetes", `${db("figyelmeztetes")} ellenőrizendő`],
+    ["allapot-kerdes", `${db("kerdes")} hiányzik`],
+    ["allapot-kezi", `${db("kezi")} kézzel módosítva`],
+  ].filter(([, s]) => !s.startsWith("0 ")).map(([o, s]) => `<span class="allapot ${o} text-base px-4 py-2">${esc(s)}</span>`).join("");
+
+  const an = e.anomaliak || [];
+  $("#anomaliak").innerHTML = an.length ? `<h3 class="text-lg font-bold">Ezekre figyeljen (${an.length})</h3>` + an.map((a) =>
+    `<div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300">
+      <p class="font-semibold text-amber-900">⚠ ${esc(a.leiras)}</p>
+      ${a.dokumentum ? `<p class="text-sm text-amber-800 mt-1">Dokumentum: ${esc(a.dokumentum)}</p>` : ""}
+      <p class="text-xs text-amber-700 mt-1">Kód: ${esc(a.kod)}</p></div>`).join("") : "";
+
+  const temak = (A.meta && A.meta.temak) || [];
+  $("#temak").innerHTML = temak.map((t) => {
+    const sajat = mezok.filter((m) => m.id.startsWith(t.elotag));
+    if (!sajat.length) return "";
+    return `<div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+      <h3 class="text-lg font-bold px-4 py-3 bg-slate-100">${esc(t.nev)} <span class="text-sm font-normal text-slate-500">(VSME ${esc(t.vsme)})</span></h3>
+      <table class="w-full table-fixed"><colgroup><col><col class="w-32"><col class="w-40"><col class="w-44"><col class="w-36"></colgroup><tbody>${sajat.map(sorHtml).join("")}</tbody></table></div>`;
+  }).join("");
+  $("#temak").querySelectorAll("[data-nyit]").forEach((b) => b.addEventListener("click", () => {
+    const id = b.dataset.nyit;
+    A.nyitott.has(id) ? A.nyitott.delete(id) : A.nyitott.add(id);
+    rajzolEllenorzes();
+  }));
+  $("#temak").querySelectorAll("form[data-modosit]").forEach((f) => f.addEventListener("submit", modosit));
+  $("#temak").querySelectorAll("[data-visszaallit]").forEach((b) => b.addEventListener("click", () => visszaallit(b.dataset.visszaallit)));
+
+  $("#doklista").innerHTML = (e.dokumentumok || []).map((d) => {
+    const mod = { json: "cégadatok", pdf_szoveg: "PDF-szöveg", ocr: "szkennelt kép – szövegfelismerés (OCR)", llm: "AI-modell olvasta", excel: "Excel" }[d.feldolgozas] || d.feldolgozas || "";
+    return `<li>📄 ${esc(d.dokumentum)} <span class="text-slate-500">– ${esc(mod)}${d.szkennelt ? " · szkennelt" : ""}</span></li>`;
+  }).join("") || "<li>–</li>";
+}
+
+function sorHtml(m) {
+  const [ao, as] = ALLAPOT[m.allapot] || ALLAPOT.ok;
+  const nyitott = A.nyitott.has(m.id);
+  const egyseg = m.tipus === "logikai" ? "" : m.mertekegyseg;
+  let sor = `<tr class="border-t border-slate-100 ${m.allapot === "figyelmeztetes" ? "bg-amber-50" : ""}">
+    <td class="p-3"><span class="text-xs text-slate-400 mr-1">${esc(m.id)}</span>${esc(m.megnevezes)}${fogalomJelek(m.megnevezes)}
+      ${m.megjegyzes ? `<div class="text-xs text-amber-800 mt-1">${esc(m.megjegyzes)}</div>` : ""}</td>
+    <td class="p-3 text-right font-semibold text-lg whitespace-nowrap">${esc(ertekSzoveg(m))}</td>
+    <td class="p-3 text-slate-600 text-sm">${esc(egyseg)}</td>
+    <td class="p-3"><span class="allapot ${ao}">${esc(as)}</span></td>
+    <td class="p-3 text-right"><button data-nyit="${esc(m.id)}" class="gomb gomb-masodlagos gomb-kicsi">${nyitott ? "Bezár" : "Honnan jön?"}</button></td></tr>`;
+  if (nyitott) sor += `<tr><td colspan="5" class="px-4 pb-4 bg-slate-50">${reszletHtml(m)}</td></tr>`;
+  return sor;
+}
+
+function reszletHtml(m) {
+  const forr = m.forrasok || [];
+  const lista = forr.length ? forr.map((f) => `<li class="py-1">📄 <b>${esc(f.dokumentum)}</b>
+      ${f.reszlet ? `<div class="forras-reszlet text-sm mt-1">${esc(f.reszlet)}</div>` : ""}
+      ${f.ertek !== null && f.ertek !== undefined && f.ertek !== "" ? `<span class="text-xs text-slate-500">→ ${esc(typeof f.ertek === "number" ? huSzam(f.ertek, 3).replace(/,?0+$/, "") : f.ertek)} ${esc(f.egyseg || "")}</span>` : ""}</li>`).join("")
+    : `<li class="text-slate-500">Nincs dokumentumforrás${m.allapot === "kerdes" ? " – válaszoljon a 2. lépés kérdésére" : ""}.</li>`;
+  const bevitel = m.tipus === "logikai"
+    ? `<select name="ertek" class="border-2 border-slate-300 rounded-lg px-2 py-2"><option value="igen" ${m.ertek === true ? "selected" : ""}>igen</option><option value="nem" ${m.ertek === false ? "selected" : ""}>nem</option></select>`
+    : `<input name="ertek" inputmode="decimal" class="border-2 border-slate-300 rounded-lg px-2 py-2 w-36" value="${m.ertek === null || m.ertek === undefined ? "" : String(m.ertek).replace(".", ",")}"> <span>${esc(m.mertekegyseg)}</span>`;
+  return `<div class="grid md:grid-cols-2 gap-4 pt-3">
+    <div>
+      <p class="font-semibold">Hogyan számoltuk?</p>
+      <p class="text-sm bg-white border rounded-lg p-2 mt-1">${esc(m.keplet || "–")}</p>
+      <p class="font-semibold mt-3">Forrásdokumentumok (${forr.length})</p>
+      <ul class="text-sm mt-1 max-h-72 overflow-y-auto">${lista}</ul>
+      <p class="text-xs text-slate-500 mt-2">Pontos (kerekítetlen) érték: ${esc(m.ertek === null || m.ertek === undefined ? "–" : String(m.ertek).replace(".", ","))} · Jelentésben: ${esc(m.hivatkozas || "")}</p>
+    </div>
+    <form data-modosit="${esc(m.id)}" class="bg-white border rounded-xl p-3 self-start">
+      <p class="font-semibold">Javítás kézzel</p>
+      <p class="text-xs text-slate-500 mb-2">A javítás a forrásnál „kézzel módosítva” jelöléssel, az Ön indoklásával jelenik meg. Az ebből számolt összegeket nem számolja újra – azokat is javítsa, ha kell.</p>
+      <div class="flex items-center gap-2">${bevitel}</div>
+      <input name="megjegyzes" required class="mt-2 w-full border-2 border-slate-300 rounded-lg px-2 py-2" placeholder="Miért módosítja? (kötelező)">
+      <div class="mt-2 flex gap-2"><button class="gomb gomb-fo gomb-kicsi">Mentés</button>
+      ${m.kezi ? `<button type="button" data-visszaallit="${esc(m.id)}" class="gomb gomb-masodlagos gomb-kicsi">Eredeti visszaállítása</button>` : ""}</div>
+    </form></div>`;
+}
+
+async function modosit(ev) {
+  ev.preventDefault();
+  const f = ev.target;
+  hiba(null);
+  try {
+    tolt(true, "Mentés…");
+    A.eredmeny = await postJson("/api/felulbiralas", { sid: A.sid, mezo: f.dataset.modosit, ertek: f.ertek.value, megjegyzes: f.megjegyzes.value });
+    frissit(); rajzolEllenorzes();
+  } catch (e) { hiba(e.message); } finally { tolt(false); }
+}
+async function visszaallit(id) {
+  try {
+    tolt(true, "Visszaállítás…");
+    A.eredmeny = await postJson("/api/felulbiralas", { sid: A.sid, mezo: id, torles: true });
+    frissit(); rajzolEllenorzes();
+  } catch (e) { hiba(e.message); } finally { tolt(false); }
+}
+
+// ---------------------------------------------------------------- 4. letöltés
+function rajzolLetoltes() {
+  const url = { pdf: "/api/export/pdf", kerdoiv: "/api/export/kerdoiv?formatum=pdf", "kerdoiv-xlsx": "/api/export/kerdoiv?formatum=xlsx", json: "/api/export/json", csv: "/api/export/csv" };
+  document.querySelectorAll("[data-export]").forEach((a) => {
+    const u = url[a.dataset.export];
+    a.href = `${u}${u.includes("?") ? "&" : "?"}sid=${encodeURIComponent(A.sid)}`;
+  });
+  $("#kerdoiv-elonezet").innerHTML = (A.eredmeny.kerdoiv || []).map((s) => `<tr class="border-t border-slate-100">
+    <td class="p-2 text-slate-500">${esc(s.id)}</td><td class="p-2">${esc(s.kerdes)}</td>
+    <td class="p-2 font-semibold whitespace-nowrap">${esc(s.valasz)} ${s.valasz !== "nincs adat" && !["igen", "nem"].includes(s.valasz) ? esc(s.mertekegyseg || "") : ""}${s.kezi ? " ✎" : ""}</td>
+    <td class="p-2 text-xs text-slate-500">${esc(s.forras)}</td></tr>`).join("");
+  $("#sablon-nev").textContent = (A.meta && A.meta.kerdoiv_sablon) || "";
+}
+
+// ---------------------------------------------------------------- indulás
+function frissit() {
+  $("#demo").classList.toggle("hidden", !(A.eredmeny && A.eredmeny._demo));
+  aiChip();
+  document.querySelectorAll("#lepesek .lepes").forEach((b) => { b.disabled = !lepesElerheto(Number(b.dataset.lepes)); });
+}
+
+async function indul() {
+  feltoltesBeallit();
+  document.querySelectorAll("#lepesek .lepes").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.lepes))));
+  document.querySelectorAll("[data-ugras]").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.ugras))));
+  $("#valasz-gomb").addEventListener("click", valaszokKuld);
+  try {
+    A.meta = await api("/api/meta");
+    $("#mintaceg").innerHTML = A.meta.mintacegek.map((c) => `<option value="${esc(c.mappa)}">${esc(c.cegnev)}</option>`).join("");
+  } catch (e) { hiba(e.message); }
+  // korábbi munkamenet folytatása
+  const sid = olvas("esg_sid");
+  if (sid) {
+    try { A.eredmeny = await api(`/api/eredmeny?sid=${encodeURIComponent(sid)}`); A.sid = sid; } catch { tarol("esg_sid", null); }
+  }
+  frissit();
+  const nyitott = A.eredmeny ? (A.eredmeny.kerdesek || []).filter((k) => k.valasz === null || k.valasz === undefined).length : 0;
+  ugras(!A.eredmeny ? 1 : nyitott ? 2 : 3);
+}
+indul();

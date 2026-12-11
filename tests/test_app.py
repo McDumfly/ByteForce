@@ -1,0 +1,194 @@
+"""A webes felület tesztjei (FastAPI TestClient).
+
+Futtatás: make test   (vagy: python -m pytest -q)
+A kimeneteket a verseny saját ellenorzo.py-jával is ellenőrizzük.
+"""
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import zipfile
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from openpyxl import load_workbook
+
+ROOT = Path(__file__).resolve().parent.parent
+CSOMAG = ROOT / "data" / "MKIK_ESG_versenyzoi_csomag"
+CEGEK = {"01": "01_Kovaszos_Kenyer_Kft", "02": "02_Precizfem_Kft", "03": "03_Tiszaut_Trans_Kft"}
+
+
+@pytest.fixture(scope="session")
+def ellenorzo():
+    spec = importlib.util.spec_from_file_location("ellenorzo", CSOMAG / "kimeneti_formatum" / "ellenorzo.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+@pytest.fixture(scope="session")
+def kliens(tmp_path_factory):
+    import os
+    os.environ["ESG_MUNKA"] = str(tmp_path_factory.mktemp("munka"))
+    import app.config as config
+    config.MUNKA = Path(os.environ["ESG_MUNKA"])
+    from app.main import app
+    return TestClient(app)
+
+
+def _valaszok(cid: str, kerdesek: list[dict]) -> dict:
+    """A tulajdonos válaszai (tests/valaszok), ha vannak; különben semleges alapérték."""
+    p = ROOT / "tests" / "valaszok" / f"{cid}.json"
+    alap = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    return {k["id"]: alap.get(k["id"], False if k["tipus"] == "igen_nem" else 0) for k in kerdesek}
+
+
+@pytest.fixture(scope="session")
+def kesz_ceg(kliens):
+    """Mintacég 01 betöltve, feldolgozva, kérdések megválaszolva."""
+    r = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]})
+    assert r.status_code == 200, r.text
+    sid = r.json()["sid"]
+    e = kliens.post("/api/feldolgozas", json={"sid": sid}).json()
+    e = kliens.post("/api/valaszok", json={"sid": sid, "valaszok": _valaszok("01", e["kerdesek"])}).json()
+    return sid, e
+
+
+def test_oldal_betolt(kliens):
+    r = kliens.get("/")
+    assert r.status_code == 200
+    assert "mesterséges intelligenciát használ" in r.text
+    assert "nem szakértői tanácsadás" in r.text
+
+
+def test_meta(kliens):
+    m = kliens.get("/api/meta").json()
+    assert [c["mappa"] for c in m["mintacegek"]] == list(CEGEK.values())
+    assert m["ai"]["szolgaltato"] in ("nincs", "helyi", "kulso")
+
+
+def test_tulajdonosi_valaszok_nem_kerul_at(kliens):
+    sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["02"]}).json()["sid"]
+    from app import munkamenet
+    assert not list(munkamenet.mappa(sid).rglob("tulajdonosi_valaszok.md"))
+
+
+def test_feldolgozas_54_mezo(kesz_ceg):
+    _, e = kesz_ceg
+    assert len(e["mezok"]) == 54
+    assert all(m["ertek"] is not None for m in e["mezok"])
+    for kulcs in ("ceg", "anomaliak", "kerdesek", "dokumentumok", "kimenet", "ai", "kerdoiv"):
+        assert kulcs in e
+
+
+def test_export_json_formatum(kliens, kesz_ceg, ellenorzo, tmp_path):
+    sid, _ = kesz_ceg
+    r = kliens.get(f"/api/export/json?sid={sid}")
+    assert r.status_code == 200
+    d = r.json()
+    assert len(d["ertekek"]) == 54
+    hibak, figy = ellenorzo.validate(d)
+    assert hibak == [] and figy == []
+    assert isinstance(d["ertekek"]["T03"], bool)
+    assert isinstance(d["ertekek"]["M01"], int)
+
+
+def test_export_csv_formatum(kliens, kesz_ceg, ellenorzo, tmp_path):
+    sid, _ = kesz_ceg
+    r = kliens.get(f"/api/export/csv?sid={sid}")
+    assert r.status_code == 200
+    p = tmp_path / "ki.csv"
+    p.write_bytes(r.content)
+    d, perr = ellenorzo.load(str(p))
+    hibak, figy = ellenorzo.validate(d)
+    assert perr == [] and hibak == [] and figy == []
+    assert len(d["ertekek"]) == 54
+    assert ";igen;" in r.text or ";nem;" in r.text
+
+
+def test_csv_json_egyezik(kliens, kesz_ceg, ellenorzo, tmp_path):
+    sid, _ = kesz_ceg
+    j = kliens.get(f"/api/export/json?sid={sid}").json()
+    p = tmp_path / "ki.csv"
+    p.write_bytes(kliens.get(f"/api/export/csv?sid={sid}").content)
+    c, _ = ellenorzo.load(str(p))
+    for k, v in j["ertekek"].items():
+        assert c["ertekek"][k] == pytest.approx(v), k
+
+
+def test_pdf_es_kerdoiv(kliens, kesz_ceg):
+    sid, _ = kesz_ceg
+    pdf = kliens.get(f"/api/export/pdf?sid={sid}")
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")
+    import pdfplumber
+    szoveg = "\n".join(p.extract_text() or "" for p in pdfplumber.open(io.BytesIO(pdf.content)).pages)
+    for b in ("B1", "B2", "B3", "B6", "B7", "B8", "B9", "B10", "B11"):
+        assert f"{b} –" in szoveg
+    assert "nem szakértői tanácsadás" in szoveg
+    k = kliens.get(f"/api/export/kerdoiv?sid={sid}&formatum=pdf")
+    assert k.status_code == 200 and k.content.startswith(b"%PDF")
+    x = kliens.get(f"/api/export/kerdoiv?sid={sid}&formatum=xlsx")
+    ws = load_workbook(io.BytesIO(x.content)).active
+    kodok = [row[0] for row in ws.iter_rows(min_row=5, values_only=True)]
+    assert kodok == [f"K{i:02d}" for i in range(1, 23)]
+
+
+def test_kerdoiv_terkep():
+    from app.kimenet import kerdes_mezo_terkep
+    t = kerdes_mezo_terkep()
+    assert t["K03"] == "E08" and t["K05"] == "G01" and t["K12"] == "M01" and t["K22"] == "P06"
+
+
+def test_felulbiralas_megjegyzes_kotelezo(kliens, kesz_ceg):
+    sid, _ = kesz_ceg
+    r = kliens.post("/api/felulbiralas", json={"sid": sid, "mezo": "V01", "ertek": "740", "megjegyzes": ""})
+    assert r.status_code == 400
+
+
+def test_felulbiralas_es_visszaallitas(kliens, ellenorzo):
+    sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]}).json()["sid"]
+    kliens.post("/api/feldolgozas", json={"sid": sid})
+    e = kliens.post("/api/felulbiralas", json={"sid": sid, "mezo": "V01", "ertek": "1 234", "megjegyzes": "vízóra leolvasás"}).json()
+    v01 = next(m for m in e["mezok"] if m["id"] == "V01")
+    assert v01["ertek"] == 1234 and v01["allapot"] == "kezi"
+    assert v01["forrasok"][-1]["dokumentum"] == "kézzel módosítva"
+    assert kliens.get(f"/api/export/json?sid={sid}").json()["ertekek"]["V01"] == 1234
+    e = kliens.post("/api/felulbiralas", json={"sid": sid, "mezo": "V01", "torles": True}).json()
+    assert next(m for m in e["mezok"] if m["id"] == "V01").get("allapot") != "kezi"
+
+
+def test_zip_feltoltes(kliens):
+    forras = CSOMAG / "mintacegek" / CEGEK["01"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for p in forras.rglob("*"):
+            if p.is_file():
+                z.write(p, f"{CEGEK['01']}/{p.relative_to(forras)}")
+        z.writestr("../gonosz.txt", "zip slip")
+    r = kliens.post("/api/ceg", files=[("files", ("ceg.zip", buf.getvalue(), "application/zip"))])
+    assert r.status_code == 200, r.text
+    assert "00_cegadatok.json" in r.json()["fajlok"]
+    assert not any(".." in f for f in r.json()["fajlok"])
+
+
+def test_mappa_feltoltes_relativ_utakkal(kliens):
+    forras = CSOMAG / "mintacegek" / CEGEK["01"]
+    fajlok = [p for p in forras.rglob("*") if p.is_file()][:5] + [forras / "00_cegadatok.json"]
+    files = [("files", (p.name, p.read_bytes())) for p in fajlok]
+    paths = [("paths", f"ceg/{p.relative_to(forras)}") for p in fajlok]
+    r = kliens.post("/api/ceg", files=files, data={"paths": [p[1] for p in paths]})
+    assert r.status_code == 200, r.text
+    assert any("/" in f for f in r.json()["fajlok"])
+
+
+def test_ismeretlen_munkamenet(kliens):
+    assert kliens.get("/api/export/json?sid=nincs").status_code == 400
+
+
+def test_demo_motor_tartalek():
+    """Ha a motor nem érhető el, a felület jól jelölt demó-eredménnyel működik tovább."""
+    from app.motor import demo_eredmeny
+    e = demo_eredmeny(str(CSOMAG / "mintacegek" / CEGEK["01"]), {})
+    assert e["_demo"] is True and len(e["mezok"]) == 54

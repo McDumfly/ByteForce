@@ -1,0 +1,27 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/srv/data:ro       # versenyzői csomag (mintacégek, mezőkatalógus, kérdőív)
+      - ./munka:/srv/munka        # feltöltött dokumentumok – a gépen maradnak
+    env_file:
+      - path: .env
+        required: false           # AI-beállítás (LLM_BASE_URL, LLM_MODEL, LLM_API_KEY), KERDOIV_SABLON
+    restart: unless-stopped
+
+  # Opcionális helyi AI-modell (Ollama) – semmi nem hagyja el a gépet.
+  # Bekapcsolás: vegye ki a megjegyzésjeleket, majd a .env-be:
+  #   LLM_BASE_URL=http://ollama:11434/v1
+  #   LLM_MODEL=qwen2.5vl:7b
+  # és töltse le a modellt: docker compose exec ollama ollama pull qwen2.5vl:7b
+  #
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   volumes:
+  #     - ollama:/root/.ollama
+  #   restart: unless-stopped
+
+# volumes:
+#   ollama:
