@@ -52,11 +52,12 @@ A „Mintacég betöltése” gombbal egy kattintással kipróbálható a három
 | **Évről évre összehasonlítás, célok** | 3. lépés | Előző évi MKIK-ESG-2026 JSON (vagy saját korábbi export) feltöltése → táblázat: érték, előző év, változás %, nyíl (zöld/piros, ha jó/rossz irányba ment). Célok (pl. Scope 1+2 −10% 2027-ig) a munkamenetben, a PDF-ben is. Demó: `data/demo_elozo_ev/` (**FIKTÍV előző év – demó**), a „FIKTÍV előző év betöltése” gombbal. (`esg/elozo_ev.py`) |
 | **Tanácsadói nézet** | fejléc, „Tanácsadói nézet” gomb | Az ezen a gépen feldolgozott összes cég: cégnév, dátum, készültség %, nyitott kérdések, észrevételek száma, jóváhagyva-e; megnyitás és törlés. Csak helyben (`munka/` mappa). |
 | **EFRAG VSME digitális sablon / xBRL** | 4. lépés | XLSX: munkalap B1–B11-enként (adatpont-azonosító, megnevezés, érték, egység, forrás). xBRL-JSON (OIM-stílus): `documentInfo` + `facts`, `vsme:*` fogalmak, időszak 2025-01-01–2025-12-31, entitás = adószám. **Egyszerűsített, nem hivatalos taxonómia.** (`esg/vsme_export.py`) |
+| **Hivatalos EFRAG Excel-sablon előkitöltése** | 4. lépés | Az app letölthetővé teszi az előkitöltött [EFRAG VS Digital Template 2.0.1](https://xbrl.efrag.org/downloads/vs/VS-Digital-Template-2.0.1.xlsx) fájlt. A megfeleltethető mezők helyben töltődnek ki a feldolgozott adatokból. A fennmaradó mezők Excelben ellenőrizhetők és egészíthetők ki. A csomagolt munkafüzet megőrzi az EFRAG MIT-licencét. |
 | **NAV Online Számla import** | 3. lépés | NAV Online Számla XML-export (invoiceData / line: lineDescription, quantity, unitOfMeasure). A felismert energiatételek (gázolaj, benzin, földgáz, villamos energia, PB) bekerülnek a számításba, forrás: „NAV Online Számla: számlaszám, sor”. A PDF-számlákkal azonos számlaszámú tételeket kiszűrjük (nincs dupla számolás). Fiktív minta: `data/demo_nav/` (01-es céghez). NAV-fájl nélkül az eredmény változatlan. (`esg/nav.py`) |
 | **Saját kérdőívsablon munkamenetenként** | 4. lépés | JSON feltöltése: `{"kerdesek": [{"id": "K1", "kerdes": "…", "mezo": "E08", "mertekegyseg": "MWh", "terulet": "…"}]}`. A `mezo` az 54 MKIK-mező egyike; ha hiányzik, a `mezok.json` „kérdőív Kxx” hivatkozása alapján párosítunk. Globálisan továbbra is a `KERDOIV_SABLON` környezeti változóval cserélhető. |
 
 Az új végpontok: `POST /api/jovahagyas`, `POST /api/elozo_ev`, `POST /api/celok`, `GET /api/ugyfelek`,
-`DELETE /api/ugyfelek/{sid}`, `GET /api/export/vsme_xlsx`, `GET /api/export/xbrl`, `POST /api/nav`,
+`DELETE /api/ugyfelek/{sid}`, `GET /api/export/vsme_xlsx`, `GET /api/export/vsme_efrag`, `GET /api/export/xbrl`, `POST /api/nav`,
 `POST /api/kerdoiv_sablon` (`app/bonusz.py`). Tesztek: `tests/test_bonusz*.py`.
 
 ## Adatvédelem és biztonság
@@ -135,12 +136,15 @@ Egy paranccsal, a kérdéseket a terminálban feltéve (a rejtett cég beadásá
 | 02 Precízfém Kft. | 30,0 / 30 (54/54) | 4/4 |
 | 03 Tiszaút Trans Kft. | 30,0 / 30 (54/54) | 4/4 |
 
-`make check` újra lefuttatja (a verseny saját `ellenorzo.py`-jával). A 03-as cég szkennelt üzemanyag-kivonatához
-AI-modell kell (a helyi OCR-rel 22,5/30); minden AI-val kiolvasott sort a kód ellenőriz (mennyiség × egységár = összeg),
-és a tranzakciók számát összeveti a kivonaton jelzettel – ha eltér, újra kiolvastatja, végül figyelmeztet.
+`make check` újra lefuttatja (a verseny saját `ellenorzo.py`-jával). A 03-as cég szkennelt üzemanyag-kivonata
+**AI nélkül is** 30/30: az `esg/szken_ocr.py` kiegyenesíti a képet, a táblázatot három küszöbértékkel is beolvassa
+a helyi tesseracttal, és soronként szavaztat – egy mennyiséget csak akkor fogad el, ha több olvasat és a
+mennyiség × egységár = összeg ellenőrzés is alátámasztja. Ha bármely sor bizonytalan, a soronkénti OCR-re esik vissza
+és jelez. Ha az AI be van kapcsolva, annak kiolvasását használja (azt is a kód ellenőrzi), és a tranzakciók számát
+összeveti a kivonaton jelzettel – ha eltér, újra kiolvastatja, végül figyelmeztet.
 
 **Elv: az AI csak olvas, a kód számol.** Minden számítás a `modszertan.md` és a kiadott emissziós tényezők szerint,
-determinisztikus Python-kóddal (`esg/engine.py`); a nyelvi modell soha nem számol, és csak a szkennelt képekhez kell.
+determinisztikus Python-kóddal (`esg/engine.py`); a nyelvi modell soha nem számol, és a szkennelt képekhez is csak opcionális.
 
 ## Felépítés
 

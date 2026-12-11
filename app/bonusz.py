@@ -169,6 +169,23 @@ def export_vsme_xlsx(sid: str):
                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
+@router.get("/api/export/vsme_efrag")
+def export_vsme_efrag(sid: str):
+    from esg.efrag_template import fill_official_template
+
+    m = _main()
+    eredmeny = m._kesz(sid)
+    sablon = config.ROOT / "config" / "efrag" / "VS-Digital-Template-2.0.1.xlsx"
+    try:
+        kitoltott = fill_official_template(sablon.read_bytes(), eredmeny)
+    except OSError as exc:
+        raise HibasKeres("A helyi EFRAG Excel-sablon jelenleg nem érhető el.") from exc
+    except ValueError as exc:
+        raise HibasKeres(str(exc)) from exc
+    return m._letoltes(kitoltott, m._fajlnev(eredmeny, "EFRAG-VS-2.0.1.xlsx"),
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
 @router.get("/api/export/xbrl")
 def export_xbrl(sid: str):
     m = _main()

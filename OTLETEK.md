@@ -10,6 +10,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 - Megvalósítva: **4. A vállalat feldolgozása induljon külön megerősítéssel**: feltöltés után a talált cég(ek) és a „Feldolgozás indítása” gomb; több cégnél kötelező választás (a szerver is megköveteli), a mintacég egy kattintás marad (`munkamenet.cegek`, `ceg_valaszt`).
 - Megvalósítva: **5. Az érvénytelen hiánypótló válasz javítható maradjon**: hibás válasznál nem indul újraszámolás, a beírt érték megmarad, a mező alatt a javítás módja, fölötte a javítandók száma; a szerver is típus szerint ellenőriz, és hibánál semmit nem ment (`munkamenet.valaszok_ertelmez`).
 - Megvalósítva: **6. Egyértelmű figyelmeztetés, ha több azonos típusú Excel-táblázat található**: a main-en a második tábla csendben hozzáadódott (dupla hulladék, baleset, ledolgozott óra). Most a tartalmilag azonos másolatot kihagyja (EXCEL_DUPLIKALT), az eltérő tartalmú azonos típusú táblákat felsorolja, és leírja, hogyan számolt velük (EXCEL_TOBB_TABLA). Mindkét jelzés az érintett mutatókhoz kötődik (`engine.excel_tobbszoros`).
+- Megvalósítva: **7. Eltérő referenciaértékek jelzése letöltés előtt**: a 4. lépésben (jóváhagyás és letöltés előtt) kártya mutatja a mintától eltérő mezők számát és első tételeit; az „Eltérők ellenőrzése” az „Eltér a mintától” szűrőre visz, az „Átnéztem, így töltöm le” elcsendesíti (ha a darabszám változik, újra jelez). A Teendők-sávban is megjelenik, a JSON/CSV soron címke jelzi; a letöltés nem tiltott, referencia nélkül semmi nem látszik (`rajzElteresFigyelmeztetes`).
 - **20. Kimaradó üzemanyag-tételek jelzése.** A feldolgozás kivonatonként megmutatja a kihagyott sorok számát és okát.
 - **32. A feltöltési korlát előzetes jelzése.** A felület ellenőrzi a fájlok összméretét a FastAPI 200 MiB-os korlátja alapján, és HTTP 413 esetén megadja a teendőt.
 - **44. Használhatatlan referencia jelzése.** Az összevetés megnevezi a fájlt és a hiba okát, és jelzi, hol javítható.
@@ -27,7 +28,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 | 12 | [Figyelmeztetés a nem azonosítható PDF/képfájlokra (ne tűnjenek el némán a számításból)](#12) | 75 | 25 perc | claude-1 | döntésre vár |
 | 14 | [Figyelmeztetés, ha ugyanaz a számla kétszer szerepel a ZIP-ben (ne tűnjön el némán)](#14) | 75 | 40 perc | claude-1 | döntésre vár |
 | 27 | [A JSON-letöltés hiányzó mezőinek megnevezése, a javítás módjával együtt](#27) | 75 | 60 perc | claude-1 | döntésre vár |
-| 7 | [Eltérő referenciaértékek jelzése letöltés előtt](#7) | 74 | 45 perc | codex-1 | döntésre vár |
+| 7 | [Eltérő referenciaértékek jelzése letöltés előtt](#7) | 74 | 45 perc | codex-1 | megvalósítva |
 | 35 | [A ZIP mérethiba nevezze meg az átlépett korlátot](#35) | 74 | 35 perc | codex-1 | döntésre vár |
 | 36 | [A ZIP-méretkorlát hibái nevezzék meg a határt, a tényleges értéket és a teendőt](#36) | 74 | 30 perc | claude-1 | döntésre vár |
 | 6 | [Egyértelmű figyelmeztetés, ha több azonos típusú Excel-táblázat található (a konfliktusos fájlok felsorolásával)](#6) | 72 | 35 perc | claude-1 | megvalósítva |
@@ -209,7 +210,7 @@ A javaslat egy jól körülhatárolt feldolgozási problémát kezel: az ütköz
 <a id="7"></a>
 ### 7. Eltérő referenciaértékek jelzése letöltés előtt
 
-Pont: **74** · Szerző: codex-1 · Becsült idő: 45 perc
+Pont: **74** · Szerző: codex-1 · Becsült idő: 45 perc · **Megvalósítva**
 
 **Probléma:** A versenycsomagot feldolgozó felhasználó a hiánytalan és formailag érvényes JSON-t közvetlenül letöltheti akkor is, ha a referencia-összevetés eltérést jelez. A letöltési gombnál jelenleg nincs visszajelzés az eltérésekről, ezért a felhasználó könnyen ellenőrizetlen eredményt adhat le.
 

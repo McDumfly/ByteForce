@@ -16,7 +16,8 @@ from datetime import date
 from pathlib import Path
 
 from . import llm, nav
-from .docs import Doc, _norm, load_docs
+from .docs import IMG_EXT, Doc, _norm, load_docs
+from .szken_ocr import fuel_scan_rows
 from .invoices import Tetel, declared_count, parse_fuel, parse_pb, parse_utility, unparsed_fuel_row
 from .sheets import col, rows_with_header
 from .util import EV_ELEJE, EV_VEGE, TARGYEV, any_date, crosses_year, fmt_hu, num, year_share
@@ -315,6 +316,26 @@ def _fill_missing(final: list[Tetel], missing: list[int], ctx: Ctx, field: str, 
 # ------------------------------------------------------------------ üzemanyag
 
 
+def _fuel_scan_local(d: Doc, items: list[Tetel], bad: list[str], ctx: Ctx,
+                     plates: set[str]) -> tuple[list[Tetel], list[str]]:
+    """AI nélküli, szavazásos táblázat-OCR; ha bármely sora bizonytalan, a soronkénti OCR eredménye marad."""
+    try:
+        rows = fuel_scan_rows(d.path)
+    except ValueError as e:
+        ctx.s("E05", d.rel, f"Táblázatos helyi OCR nem volt egyértelmű ({e}); soronkénti OCR-t használtunk")
+        return items, bad
+    # a táblázat-OCR nem olvas rendszámot: a flottaellenőrzéshez a soronkénti OCR rendszámai maradnak
+    plates.update(t.rendszam for t in items if t.rendszam and t.tipus != "nem_uzemanyag")
+    dated = re.search(r"(20\d{2})[-_.](\d{2})", Path(d.rel).name)
+    nap = date(int(dated[1]), int(dated[2]), 1) if dated and 1 <= int(dated[2]) <= 12 else None
+    tetelek = [
+        Tetel(d.rel, kind, q, "l", f"szkennelt sor: {kind} {fmt_hu(q, 2)} l", nap, nap,
+              extra={"helyi_ocr_szavazas": True})
+        for kind, q in rows
+    ]
+    return tetelek, []
+
+
 def fuel(docs: list[Doc], ctx: Ctx, fleet_plates: set[str], use_llm: bool) -> dict:
     tot = defaultdict(float)
     plates = set()
@@ -337,6 +358,8 @@ def fuel(docs: list[Doc], ctx: Ctx, fleet_plates: set[str], use_llm: bool) -> di
         if d.szkennelt and lr:
             # ha van AI-kiolvasás, azt használjuk (a kód ellenőrzi: mennyiség × egységár = összeg); a helyi OCR csak tartalék
             items, bad = lr, []
+        elif d.szkennelt and d.ext in IMG_EXT:
+            items, bad = _fuel_scan_local(d, items, bad, ctx, plates)
         parsed[d.rel] = (items, bad)
     # szkennelt kivonat: ha kevesebb tranzakciót olvastunk, mint amennyit a kivonat jelez, újrapróbálkozás (max 2×)
     if use_llm:
@@ -351,6 +374,8 @@ def fuel(docs: list[Doc], ctx: Ctx, fleet_plates: set[str], use_llm: bool) -> di
                 if not decl or have >= decl:
                     break
                 for d in gd:
+                    if any(t.extra.get("helyi_ocr_szavazas") for t in parsed[d.rel][0]):
+                        continue  # a helyi táblázat-OCR teljes oldalt ad; az AI-sorok mellé téve duplán számolnánk
                     extra = llm.fuel_lines_from_image(d, ["*"], attempt=attempt)
                     seen = {key(t) for t in parsed[d.rel][0]}
                     parsed[d.rel] = (parsed[d.rel][0] + [t for t in extra if key(t) not in seen], [])
@@ -384,7 +409,8 @@ def fuel(docs: list[Doc], ctx: Ctx, fleet_plates: set[str], use_llm: bool) -> di
             if t.tipus == "nem_uzemanyag":
                 ctx.a("NEM_UZEMANYAG_TETEL", t.doc)
                 continue
-            plates.add(t.rendszam)
+            if t.rendszam:
+                plates.add(t.rendszam)
             tot[t.tipus] += t.mennyiseg
             per[t.tipus] += t.mennyiseg
             darab[t.tipus] += 1

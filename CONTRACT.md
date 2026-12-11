@@ -109,6 +109,7 @@ Minden válasz, amely „**eredmény**”-t ad vissza, a `run()` kimenete, kieg�
 | `GET /api/export/kerdoiv?sid=&formatum=pdf\|xlsx` | – | kérdőív (munkamenet saját sablonjával, ha van) |
 | `GET /api/export/json`, `/api/export/csv` | `?sid=` | MKIK-ESG-2026 |
 | `GET /api/export/vsme_xlsx?sid=` | – | XLSX: „Leírás” + B1–B11 munkalap (adatpont, MKIK mező, megnevezés, érték, egység, forrás) – egyszerűsített, nem hivatalos taxonómia |
+| `GET /api/export/vsme_efrag?sid=` | – | Hivatalos EFRAG VS Digital Template 2.0.1 XLSX, helyben előkitöltve a megfeleltethető mezőkkel |
 | `GET /api/export/xbrl?sid=` | – | xBRL-JSON (OIM-stílus): `documentInfo` + `facts{"f-E08": {"value","decimals","dimensions":{"concept":"vsme:…","entity":"scheme:<adószám>","period":"2025-01-01T00:00:00/2026-01-01T00:00:00","unit"}}}` |
 
 Hiba esetén mindig: HTTP 400/500 + `{"hiba": "közérthető magyar mondat"}`.
