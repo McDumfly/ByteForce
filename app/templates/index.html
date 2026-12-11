@@ -2,168 +2,203 @@
 <html lang="hu">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f5f5f7">
-<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ESG Partner – fenntarthatósági jelentés KKV-knak</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%230b7a4b'/%3E%3Ctext x='16' y='21' font-family='-apple-system,Helvetica' font-size='13' font-weight='700' fill='%23fff' text-anchor='middle'%3Eesg%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+
+<!-- Ikonkészlet (vonalas, egyszínű; a JS az ikon() segéddel hivatkozik rájuk) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
-    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M6 18c0-7 4.5-11.5 13-12-.5 8.5-5 13-12 13"/><path d="M6 18c2.5-4 5-6 8-7.5"/></symbol>
-    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
-    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
-    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
-    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></symbol>
-    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></symbol>
-    <symbol id="i-people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/></symbol>
-    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.01"/></symbol>
-    <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></symbol>
+    <symbol id="i-feltolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5V18a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9.5a2 2 0 0 0-2-2h-7l-2-2.5H5a2 2 0 0 0-2 2.5Z"/><path d="M12 16.5v-6m0 0-2.5 2.5M12 10.5l2.5 2.5"/></symbol>
+    <symbol id="i-fajl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></symbol>
+    <symbol id="i-tabla" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 9.5v10"/></symbol>
+    <symbol id="i-pipa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-figy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 4.2 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0Z"/><path d="M12 9.5v4.5M12 17.2v.1"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.1"/></symbol>
+    <symbol id="i-hiba" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></symbol>
+    <symbol id="i-letolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4.5 19.5h15"/></symbol>
+    <symbol id="i-nyil" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14m0 0-5-5m5 5-5 5"/></symbol>
+    <symbol id="i-vissza" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0 5-5m-5 5 5 5"/></symbol>
+    <symbol id="i-kereso" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-ceruza" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 5.5 18.5 8.5M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19Z"/></symbol>
   </defs>
 </svg>
 
-<a class="skip" href="#tartalom">Ugrás a tartalomhoz</a>
-
-<header class="fej">
-  <div class="fej-sor">
-    <a class="logo" href="/" aria-label="ESG Partner – kezdőlap"><i class="logo-jel" aria-hidden="true"><svg><use href="#i-leaf"/></svg></i>ESG Partner</a>
-    <div class="fej-jobb">
-      <button id="adat-chip" class="pill" type="button" aria-haspopup="dialog"><span class="pont" aria-hidden="true"></span><span id="adat-chip-szoveg">Helyben</span></button>
-      <button id="ugyfel-gomb" class="kor-gomb" type="button" aria-label="Ügyfelek ezen a gépen"><svg aria-hidden="true"><use href="#i-people"/></svg></button>
-      <button id="kalauz-gomb" class="kor-gomb" type="button" aria-label="Hogyan működik?"><svg aria-hidden="true"><use href="#i-help"/></svg></button>
-    </div>
-  </div>
-  <p class="ai-sor" role="note">Ez az eszköz mesterséges intelligenciát használ, az eredmény nem szakértői tanácsadás.</p>
-</header>
-
-<main id="tartalom" class="oldal" tabindex="-1">
-  <nav class="lepesek" aria-label="A kitöltés lépései">
-    <ol id="lepesek">
-      <li><button type="button" class="lepes" data-lepes="1"><span class="csik"></span><span class="lepes-nev">Dokumentumok</span></button></li>
-      <li><button type="button" class="lepes" data-lepes="2"><span class="csik"></span><span class="lepes-nev">Kérdések</span></button></li>
-      <li><button type="button" class="lepes" data-lepes="3"><span class="csik"></span><span class="lepes-nev">Ellenőrzés</span></button></li>
-      <li><button type="button" class="lepes" data-lepes="4"><span class="csik"></span><span class="lepes-nev">Letöltés</span></button></li>
-    </ol>
-  </nav>
-
-  <!-- 1 -->
-  <section id="lepes-1" class="panel" aria-labelledby="c1">
-    <h1 id="c1" class="cim">Töltse fel a cég dokumentumait.</h1>
-    <p class="alcim">Számlák, Excel-táblák, akár szkennelve. A jelentést mi számoljuk ki.</p>
-
-    <div id="dropzone" class="ejto" role="group" aria-label="Fájlok feltöltése: válasszon mappát vagy fájlokat, vagy húzza ide a mappát">
-      <span class="ejto-ikon" aria-hidden="true"><svg><use href="#i-up"/></svg></span>
-      <p class="ejto-cim">Húzza ide a mappát</p>
-      <p class="halk">PDF, kép, Excel vagy ZIP · titkosítva, a gépén marad</p>
-      <div class="gombsor">
-        <label class="gomb gomb-fo">Mappa<span class="csak-szeles">&nbsp;kiválasztása</span><input id="mappa-input" class="rejtett" type="file" webkitdirectory directory multiple></label>
-        <label class="gomb">Fájlok<input id="fajl-input" class="rejtett" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.xlsx,.xls,.csv,.json,.zip"></label>
+<header class="fejlec">
+  <div class="fejlec-belso">
+    <div class="marka">
+      <div class="marka-jel" aria-hidden="true">ESG</div>
+      <div style="min-width:0">
+        <h1 id="fejlec-cim" class="marka-cim">ESG Partner</h1>
+        <p id="fejlec-alcim" class="marka-alcim">VSME-jelentés és beszállítói kérdőív a cég saját dokumentumaiból</p>
       </div>
     </div>
-
-    <div id="megerosites" aria-live="polite"></div>
-
-    <h2 class="szakasz">Kipróbálná egy mintacéggel?</h2>
-    <ul id="mintacegek" class="lista"></ul>
-
-    <details class="lenyilo">
-      <summary>Mit érdemes feltölteni?</summary>
-      <ul id="dok-ellenorzo" class="lista lista-kicsi"></ul>
-    </details>
-  </section>
-
-  <!-- 2 -->
-  <section id="lepes-2" class="panel" aria-labelledby="c2" hidden>
-    <h1 id="c2" class="sr-only">Kérdések</h1>
-    <div id="kerdesek" aria-live="polite"></div>
-    <div class="kerdes-lab">
-      <button id="kerdes-vissza" class="szoveg-gomb" type="button"><svg aria-hidden="true"><use href="#i-left"/></svg>Előző</button>
-      <button id="nezet-valto" class="szoveg-gomb" type="button" aria-pressed="false">Mind egy listában</button>
+    <div id="ai-chip" class="chip chip-zold" title="Hová kerülnek az adatok?">AI-állapot betöltése…</div>
+  </div>
+  <div class="nyilatkozat">
+    <div>
+      <svg class="ikon" aria-hidden="true"><use href="#i-info"/></svg>
+      <span><b>Ez az eszköz mesterséges intelligenciát használ, az eredmény nem szakértői tanácsadás.</b>
+        Minden számot ellenőrizzen, mielőtt továbbküldi. Az adatok ezen a gépen maradnak, kivéve, ha a jobb felső jelzés mást mutat.</span>
     </div>
-    <button id="valasz-gomb" class="gomb gomb-fo gomb-szeles" type="button">Tovább az eredményhez</button>
-  </section>
+  </div>
+</header>
 
-  <!-- 3 -->
-  <section id="lepes-3" class="panel" aria-labelledby="c3" hidden>
-    <p id="ceg-nev" class="felcim"></p>
-    <h1 id="c3" class="cim cim-szam"><span id="keszultseg-szam">0</span><span class="cim-halk">% kész</span></h1>
-    <div class="sav" aria-hidden="true"><div id="kesz-sav"></div></div>
-    <p id="hos-alcim" class="alcim"></p>
+<div class="vaz">
+  <aside class="oldalsav">
+    <nav class="lepesek" aria-label="Lépések">
+      <ol id="lepesek">
+        <li><button data-lepes="1" class="lepes"><span class="lepes-szam">1</span><span class="lepes-nev">Dokumentumok</span><span class="lepes-allapot" data-allapot="1"></span></button></li>
+        <li><button data-lepes="2" class="lepes"><span class="lepes-szam">2</span><span class="lepes-nev">Kérdések</span><span class="lepes-allapot" data-allapot="2"></span></button></li>
+        <li><button data-lepes="3" class="lepes"><span class="lepes-szam">3</span><span class="lepes-nev">Ellenőrzés</span><span class="lepes-allapot" data-allapot="3"></span></button></li>
+        <li><button data-lepes="4" class="lepes"><span class="lepes-szam">4</span><span class="lepes-nev">Letöltés</span><span class="lepes-allapot" data-allapot="4"></span></button></li>
+      </ol>
+    </nav>
+    <section id="cegkartya" class="cegkartya hidden" aria-label="A feldolgozott cég"></section>
+  </aside>
 
-    <div id="teendok"></div>
-    <div id="referencia"></div>
-    <div id="mit-jelent"></div>
-    <div id="benchmark"></div>
-    <div id="szurok" class="szegmens" role="group" aria-label="Szűrés"></div>
-    <div id="temak"></div>
-    <div id="extrak"></div>
+  <main class="tartalom">
+    <div id="hiba" role="alert" class="uzenet uzenet-hiba hidden"></div>
+    <div id="demo" class="uzenet uzenet-demo hidden">
+      <svg class="ikon" aria-hidden="true"><use href="#i-info"/></svg>
+      <span><b>Demó-üzem:</b> a számítási motor még nincs bekötve, a számok a fejlesztési referenciából származnak.</span>
+    </div>
+    <div id="feltoltes-figyelem" class="uzenet uzenet-figy hidden" role="status"></div>
 
-    <details class="lenyilo">
-      <summary>Feldolgozott dokumentumok <span id="dok-db" class="halk"></span></summary>
-      <ul id="doklista" class="lista lista-kicsi"></ul>
-    </details>
-    <button class="gomb gomb-fo gomb-szeles" data-ugras="4" type="button">Tovább a letöltéshez</button>
-  </section>
+    <!-- 1. lépés -->
+    <section id="lepes-1" class="panel">
+      <div class="oldalfej"><div>
+        <p class="felcim">1. lépés</p>
+        <h2 class="oldalcim">A cég dokumentumainak feltöltése</h2>
+        <p class="bevezeto">Töltse fel a cég mappáját vagy ZIP-csomagját. A feldolgozás ezen a gépen történik; a számításokat Ön indítja el, miután ellenőrizte, mi érkezett meg.</p>
+      </div></div>
+      <div class="racs-feltolt">
+        <div class="halom">
+          <div id="dropzone" class="dropzone">
+            <svg class="dropzone-ikon" aria-hidden="true"><use href="#i-feltolt"/></svg>
+            <p class="dropzone-cim">Húzza ide a mappát vagy a fájlokat</p>
+            <p class="halvany kicsi" style="margin:.25rem 0 1rem">PDF, szkennelt kép, Excel, JSON vagy egy ZIP-csomag</p>
+            <div class="sor" style="justify-content:center">
+              <label class="gomb gomb-fo">Mappa kiválasztása
+                <input id="mappa-input" type="file" webkitdirectory directory multiple class="hidden"></label>
+              <label class="gomb gomb-masodlagos">Fájlok vagy ZIP kiválasztása
+                <input id="fajl-input" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.xlsx,.xls,.csv,.json,.zip" class="hidden"></label>
+            </div>
+          </div>
+          <div id="feltoltott" class="kartya kartya-test megerosites hidden"></div>
+        </div>
+        <div class="halom">
+          <div class="kartya kartya-test">
+            <h3 class="szakaszcim" style="margin-bottom:.75rem">Mit érdemes feltölteni?</h3>
+            <ul class="ellenorzo-lista">
+              <li><svg class="ikon" aria-hidden="true"><use href="#i-fajl"/></svg><span><b>Közműszámlák</b><br><span class="halvany">villamos energia, földgáz, távhő, víz – PDF vagy szkennelt kép</span></span></li>
+              <li><svg class="ikon" aria-hidden="true"><use href="#i-fajl"/></svg><span><b>Üzemanyag-kivonatok</b><br><span class="halvany">üzemanyagkártya, PB-gáz számlák</span></span></li>
+              <li><svg class="ikon" aria-hidden="true"><use href="#i-tabla"/></svg><span><b>Excel-táblák</b><br><span class="halvany">bérszámfejtés, munkabalesetek, hulladék, flotta, napelem</span></span></li>
+              <li><svg class="ikon" aria-hidden="true"><use href="#i-info"/></svg><span><b>Cégadatok</b><br><span class="halvany"><code>00_cegadatok.json</code> – név, árbevétel, telephely</span></span></li>
+            </ul>
+          </div>
+          <div class="kartya kartya-test">
+            <h3 class="szakaszcim">Kipróbálná egy mintacéggel?</h3>
+            <p class="halvany kicsi" style="margin:.25rem 0 .75rem">A versenycsomag mintacégei egy kattintással betölthetők és feldolgozhatók.</p>
+            <div class="sor">
+              <select id="mintaceg" class="mezo" style="flex:1 1 12rem" aria-label="Mintacég"></select>
+              <button id="mintaceg-gomb" class="gomb gomb-masodlagos">Betöltés</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-  <!-- 4 -->
-  <section id="lepes-4" class="panel" aria-labelledby="c4" hidden>
-    <h1 id="c4" class="cim">Hagyja jóvá, és töltse le.</h1>
-    <p class="alcim">A jóváhagyással igazolja, hogy átnézte a számokat. Enélkül a PDF-en „tervezet” áll.</p>
-    <div id="elteres-figyelmeztetes"></div>
-    <div id="jovahagyas"></div>
-    <h2 class="szakasz">Jelentés</h2>
-    <ul id="letoltes-fo" class="lista"></ul>
-    <h2 class="szakasz">Gépi formátumok</h2>
-    <ul id="letoltes-gep" class="lista"></ul>
-    <details class="lenyilo">
-      <summary>A kitöltött kérdőív</summary>
-      <ul id="kerdoiv-elonezet" class="lista lista-kicsi"></ul>
-    </details>
-    <details class="lenyilo">
-      <summary>Más kérdőívet kér a partnere?</summary>
-      <div id="sablon"></div>
-    </details>
-  </section>
-</main>
+    <!-- 2. lépés -->
+    <section id="lepes-2" class="panel hidden">
+      <div class="oldalfej"><div>
+        <p class="felcim">2. lépés</p>
+        <h2 class="oldalcim">Kiegészítő kérdések</h2>
+        <p class="bevezeto">Ezeket az adatokat nem találtuk meg a dokumentumokban. Válaszoljon a legjobb tudása szerint – később bármikor módosíthatja.</p>
+      </div>
+      <div id="kerdes-halado" style="min-width:14rem"></div></div>
+      <div id="kerdesek" class="kartya kerdeslista"></div>
+      <div class="muveletsav">
+        <p id="valasz-osszegzes" class="valasz-hiba hidden" role="alert" style="margin:0"></p>
+        <span id="valasz-tipp" class="halvany kicsi">A választ az összes érintett mutató megkapja.</span>
+        <button id="valasz-gomb" class="gomb gomb-fo">Mentés és tovább az ellenőrzéshez <svg class="ikon" aria-hidden="true"><use href="#i-nyil"/></svg></button>
+      </div>
+    </section>
 
-<div id="tolto" class="tolto" hidden>
-  <div class="tolto-doboz" role="status" aria-live="polite">
+    <!-- 3. lépés -->
+    <section id="lepes-3" class="panel hidden">
+      <div class="oldalfej"><div>
+        <p class="felcim">3. lépés</p>
+        <h2 class="oldalcim">Az eredmény ellenőrzése</h2>
+        <p class="bevezeto">Minden mutatónál megnézheti, hogyan számoltunk és melyik dokumentumrészletből – a <b>„Honnan jön?”</b> gombbal. Ha valami nem stimmel, ott indoklással javíthatja.</p>
+      </div></div>
+      <div id="osszegzes" class="csempek"></div>
+      <div id="referencia" class="kartya kartya-test hidden" style="margin-bottom:1.25rem"></div>
+      <div class="fulek" role="tablist" aria-label="Az ellenőrzés részei">
+        <button class="ful" role="tab" data-ful="osszefoglalo" aria-controls="ful-osszefoglalo">Összefoglaló</button>
+        <button class="ful" role="tab" data-ful="jelzesek" aria-controls="ful-jelzesek">Jelzések <span class="ful-db" id="db-jelzesek">0</span></button>
+        <button class="ful" role="tab" data-ful="mutatok" aria-controls="ful-mutatok">Mutatók <span class="ful-db" id="db-mutatok">0</span></button>
+        <button class="ful" role="tab" data-ful="dokumentumok" aria-controls="ful-dokumentumok">Dokumentumok <span class="ful-db" id="db-dokumentumok">0</span></button>
+      </div>
+      <div id="ful-osszefoglalo" role="tabpanel" class="halom">
+        <div id="mit-jelent"></div>
+        <div id="benchmark"></div>
+      </div>
+      <div id="ful-jelzesek" role="tabpanel" class="hidden"><div id="anomaliak"></div></div>
+      <div id="ful-mutatok" role="tabpanel" class="hidden">
+        <div class="szurosav">
+          <label class="kereso"><span class="sr-only">Keresés a mutatók között</span>
+            <svg class="ikon" aria-hidden="true"><use href="#i-kereso"/></svg>
+            <input id="kereses" type="search" class="mezo" placeholder="Keresés kód vagy név szerint (pl. E01, hulladék)"></label>
+          <div id="szurok" class="szuro-gombok" role="group" aria-label="Szűrés állapot szerint"></div>
+        </div>
+        <div id="temak"></div>
+      </div>
+      <div id="ful-dokumentumok" role="tabpanel" class="hidden">
+        <div class="kartya"><ul id="doklista" class="doklista"></ul></div>
+      </div>
+      <div class="muveletsav">
+        <span class="halvany kicsi">A javítások azonnal bekerülnek a letölthető fájlokba.</span>
+        <button data-ugras="4" class="gomb gomb-fo">Tovább a letöltéshez <svg class="ikon" aria-hidden="true"><use href="#i-nyil"/></svg></button>
+      </div>
+    </section>
+
+    <!-- 4. lépés -->
+    <section id="lepes-4" class="panel hidden">
+      <div class="oldalfej"><div>
+        <p class="felcim">4. lépés</p>
+        <h2 class="oldalcim">Letöltés</h2>
+        <p class="bevezeto">Mielőtt továbbküldi, nézze át még egyszer. Minden fájlban szerepel, honnan származik az adat.</p>
+      </div></div>
+      <div class="letoltesek">
+        <a data-export="pdf" class="letolt letolt-fo"><span class="fajltipus ft-pdf">PDF</span><span><span class="letolt-cim">Fenntarthatósági jelentés</span><br><span class="halvany kicsi">VSME alapmodul, forrásokkal és számítással</span></span><svg class="ikon" aria-hidden="true"><use href="#i-letolt"/></svg></a>
+        <a data-export="kerdoiv" class="letolt"><span class="fajltipus ft-pdf">PDF</span><span><span class="letolt-cim">Kitöltött beszállítói kérdőív</span><br><span class="halvany kicsi">a megrendelőnek, partnernek, banknak</span></span><svg class="ikon" aria-hidden="true"><use href="#i-letolt"/></svg></a>
+        <a data-export="kerdoiv-xlsx" class="letolt"><span class="fajltipus ft-xlsx">XLSX</span><span><span class="letolt-cim">Kitöltött kérdőív Excelben</span><br><span class="halvany kicsi">ha a partner táblázatban kéri</span></span><svg class="ikon" aria-hidden="true"><use href="#i-letolt"/></svg></a>
+        <a data-export="json" class="letolt"><span class="fajltipus ft-json">JSON</span><span><span class="letolt-cim">Gépi formátum (MKIK-ESG-2026)</span><br><span class="halvany kicsi">feltöltéshez</span></span><svg class="ikon" aria-hidden="true"><use href="#i-letolt"/></svg></a>
+        <a data-export="csv" class="letolt"><span class="fajltipus ft-csv">CSV</span><span><span class="letolt-cim">Gépi formátum (MKIK-ESG-2026)</span><br><span class="halvany kicsi">pontosvesszővel tagolt</span></span><svg class="ikon" aria-hidden="true"><use href="#i-letolt"/></svg></a>
+      </div>
+      <div class="kartya" style="margin-top:1.5rem">
+        <div class="kartya-fej"><h3 class="szakaszcim">A kitöltött kérdőív előnézete</h3>
+          <span class="halvany nagyon-kicsi">Sablon: <span id="sablon-nev"></span> (<code>KERDOIV_SABLON</code> beállítással cserélhető)</span></div>
+        <div style="overflow-x:auto">
+          <table class="tabla" style="table-layout:auto"><thead><tr><th style="width:5rem">Kód</th><th>Kérdés</th><th>Válasz</th><th>Forrás</th></tr></thead>
+          <tbody id="kerdoiv-elonezet"></tbody></table>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div id="tolto" class="tolto hidden" role="status" aria-live="polite">
+  <div class="tolto-doboz">
     <div class="porgo" aria-hidden="true"></div>
-    <p id="tolto-szoveg" class="tolto-cim"></p>
-    <ol id="tolto-lepesek" class="tolto-lepesek"></ol>
+    <p id="tolto-szoveg" style="font-weight:650;font-size:1.05rem">Feldolgozás…</p>
+    <p class="halvany kicsi" style="margin-top:.4rem">Szkennelt dokumentumoknál ez egy-két percig is eltarthat.</p>
   </div>
 </div>
 
-<dialog id="reszlet" class="lap" aria-labelledby="reszlet-cim">
-  <div class="lap-fej"><button class="kor-gomb" type="button" data-bezar aria-label="Bezárás"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
-  <div class="lap-test"><p id="reszlet-felcim" class="felcim"></p><h2 id="reszlet-cim" class="lap-cim"></h2><div id="reszlet-tartalom"></div></div>
-</dialog>
-
-<dialog id="adat-panel" class="lap" aria-labelledby="adat-cim">
-  <div class="lap-fej"><button class="kor-gomb" type="button" data-bezar aria-label="Bezárás"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
-  <div class="lap-test"><h2 id="adat-cim" class="lap-cim">Hová kerülnek az adatok?</h2><div id="adat-tartalom"></div></div>
-</dialog>
-
-<dialog id="ugyfel-panel" class="lap" aria-labelledby="ugyfel-cim">
-  <div class="lap-fej"><button class="kor-gomb" type="button" data-bezar aria-label="Bezárás"><svg aria-hidden="true"><use href="#i-x"/></svg></button></div>
-  <div class="lap-test"><h2 id="ugyfel-cim" class="lap-cim">Ügyfelek ezen a gépen</h2><div id="ugyfel-tartalom"></div></div>
-</dialog>
-
-<dialog id="kalauz" class="kalauz" aria-labelledby="kalauz-cim"><div id="kalauz-tartalom"></div></dialog>
-
-<dialog id="megerosit" class="kerdezo" aria-labelledby="megerosit-cim">
-  <form method="dialog">
-    <h2 id="megerosit-cim"></h2>
-    <p id="megerosit-szoveg"></p>
-    <div class="kerdezo-gombok"><button value="igen" id="megerosit-igen" class="gomb gomb-fo">Igen</button><button value="nem" class="gomb">Mégse</button></div>
-  </form>
-</dialog>
-
-<div id="toastok" class="toastok" role="status" aria-live="polite"></div>
-<div id="hirdeto" class="sr-only" aria-live="assertive"></div>
 <script src="/static/app.js"></script>
 </body>
 </html>
