@@ -340,3 +340,31 @@ def test_atnevezett_cegadatok_es_mintaceg_nem_figyelmeztet(kliens):
     assert r.status_code == 200 and r.json()["figyelmeztetesek"] == []
     r = kliens.post("/api/ceg", data={"mintaceg": CEGEK["02"]})
     assert r.json()["figyelmeztetesek"] == []
+
+
+def test_jelzesek_mutatohoz_kotese_mintaceggel(kesz_ceg):
+    _, e = kesz_ceg
+    mezok = {a["kod"]: a["mezok"] for a in e["anomaliak"]}
+    assert mezok["HELYESBITO_SZAMLA"] == ["E03"]  # a helyesbítő földgázszámla a földgáz forrása
+    assert mezok["HIANYZO_SZAMLA"] == ["E01"]     # „villamos_energia: 5. hó” → a villamos számlák mappája
+
+
+def test_jelzes_hozzarendeles_dokumentum_mappa_es_ismeretlen():
+    from app.kimenet import anomalia_mezok
+    e = {
+        "mezok": [
+            {"id": "E01", "forrasok": [{"dokumentum": "szamlak\\villamos_energia\\2025-01.pdf"}]},
+            {"id": "E05", "forrasok": [{"dokumentum": "szamlak/uzemanyag/2025-01.pdf"}]},
+            {"id": "E06", "forrasok": [{"dokumentum": "szamlak/uzemanyag/2025-01.pdf"},
+                                       {"dokumentum": "kézzel módosítva"}]},
+            {"id": "P01", "forrasok": [{"dokumentum": "Hiánypótló kérdés"}]},
+        ],
+        "anomaliak": [
+            {"kod": "IDOSZAK_ATNYULIK", "dokumentum": "szamlak/villamos_energia/2025-01.pdf"},
+            {"kod": "SZKENNELT_DOKUMENTUM", "dokumentum": "szamlak\\uzemanyag\\2025-08_SZKENNELT.jpg"},
+            {"kod": "FLOTTA_VALTOZAS", "dokumentum": "Kártyás tankolás a flottalistán nem szereplő járműre: MNT-399"},
+            {"kod": "HIANYZO_SZAMLA", "dokumentum": ""},
+        ],
+    }
+    anomalia_mezok(e)
+    assert [a["mezok"] for a in e["anomaliak"]] == [["E01"], ["E05", "E06"], [], []]

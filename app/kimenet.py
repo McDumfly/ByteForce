@@ -103,6 +103,40 @@ def ertekek(eredmeny: dict) -> dict:
     return out
 
 
+def _ut(s: str) -> str:
+    return str(s or "").replace("\\", "/").strip()
+
+
+def anomalia_mezok(eredmeny: dict) -> None:
+    """Minden jelzéshez az érintett mezők (`mezok`) a motor saját forráshivatkozásai alapján.
+
+    1. A jelzésben szereplő dokumentum ugyanaz, amelyből a mező értéke számolódott.
+    2. Ha a jelzés csak a dokumentumtípust nevezi meg (pl. „villamos_energia: 5. hó”), az ilyen
+       mappában lévő forrásokra támaszkodó mezők. Ha egyik sem illik, a lista üres marad:
+       ilyenkor a felület nem találgat.
+    """
+    doc_mezok: dict[str, list[str]] = {}
+    mappa_mezok: dict[str, list[str]] = {}
+    for m in eredmeny.get("mezok", []):
+        for f in m.get("forrasok") or []:
+            doc = _ut(f.get("dokumentum"))
+            if "/" not in doc:  # „Hiánypótló kérdés”, „kézzel módosítva”, 00_cegadatok.json
+                continue
+            for cel, kulcs in ((doc_mezok, doc), (mappa_mezok, doc.rsplit("/", 2)[-2])):
+                if m["id"] not in cel.setdefault(kulcs, []):
+                    cel[kulcs].append(m["id"])
+    sorrend = {f["id"]: i for i, f in enumerate(config.mezok())}
+    for a in eredmeny.get("anomaliak", []):
+        if not isinstance(a, dict):
+            continue
+        szoveg = _ut(a.get("dokumentum"))
+        talalat = {mid for doc, ids in doc_mezok.items() if doc in szoveg for mid in ids}
+        if not talalat and szoveg:
+            szavak = set(re.split(r"[\s/:;,–()]+", szoveg))
+            talalat = {mid for mappa, ids in mappa_mezok.items() if mappa in szavak for mid in ids}
+        a["mezok"] = sorted(talalat, key=lambda mid: sorrend.get(mid, 999))
+
+
 def anomalia_kodok(eredmeny: dict) -> list[str]:
     ervenyes = set(config.anomalia_jelentes())
     kodok = []

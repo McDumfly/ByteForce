@@ -31,3 +31,4 @@
 .forras-reszlet { font-family: ui-monospace, Menlo, monospace; background: #f8fafc; border-left: 3px solid #94a3b8; padding: .1rem .5rem; }
 .allapot-elteres { background: #ffedd5; color: #9a3412; }
 .minta-sor { white-space: normal; line-height: 1.25; font-size: .8rem; font-weight: 600; color: #9a3412; margin-top: .15rem; }
+.kiemelt { outline: 3px solid #f59e0b; outline-offset: -3px; background: #fffbeb; transition: background .3s; }

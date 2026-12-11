@@ -275,11 +275,17 @@ function rajzolEllenorzes() {
   ].filter(([, s]) => !s.startsWith("0 ")).map(([o, s]) => `<span class="allapot ${o} text-base px-4 py-2">${esc(s)}</span>`).join("");
 
   const an = e.anomaliak || [];
-  $("#anomaliak").innerHTML = an.length ? `<h3 class="text-lg font-bold">Ezekre figyeljen (${an.length})</h3>` + an.map((a) =>
-    `<div class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300">
+  const nev = (id) => (mezok.find((m) => m.id === id) || {}).megnevezes || "";
+  $("#anomaliak").innerHTML = an.length ? `<h3 class="text-lg font-bold">Ezekre figyeljen (${an.length})</h3>` + an.map((a, i) =>
+    `<div id="jelzes-${i}" class="p-4 rounded-2xl bg-amber-50 border-2 border-amber-300">
       <p class="font-semibold text-amber-900">⚠ ${esc(a.leiras)}</p>
       ${a.dokumentum ? `<p class="text-sm text-amber-800 mt-1">Dokumentum: ${esc(a.dokumentum)}</p>` : ""}
+      ${(a.mezok || []).length
+        ? `<div class="mt-2 flex flex-wrap items-center gap-2 text-sm text-amber-900"><span>Érintett mutató:</span>${a.mezok.map((id) =>
+            `<button type="button" data-mutat="${esc(id)}" class="gomb gomb-masodlagos gomb-kicsi" title="A mutató megnyitása a forrásokkal">${esc(id)} ${esc(nev(id))} →</button>`).join("")}</div>`
+        : `<p class="text-sm text-amber-800 mt-2">Ehhez a jelzéshez nem tartozik egyértelműen egy mutató. Nézze át a megnevezett dokumentumot vagy adatot.</p>`}
       <p class="text-xs text-amber-700 mt-1">Kód: ${esc(a.kod)}</p></div>`).join("") : "";
+  $("#anomaliak").querySelectorAll("[data-mutat]").forEach((b) => b.addEventListener("click", () => mutatMegnyit(b.dataset.mutat)));
 
   const temak = (A.meta && A.meta.temak) || [];
   $("#temak").innerHTML = temak.map((t) => {
@@ -293,6 +299,10 @@ function rajzolEllenorzes() {
     const id = b.dataset.nyit;
     A.nyitott.has(id) ? A.nyitott.delete(id) : A.nyitott.add(id);
     rajzolEllenorzes();
+  }));
+  $("#temak").querySelectorAll("[data-jelzes]").forEach((b) => b.addEventListener("click", () => {
+    const cel = $(`#jelzes-${b.dataset.jelzes}`);
+    if (cel) { cel.scrollIntoView({ behavior: "smooth", block: "center" }); kiemel(cel); }
   }));
   $("#temak").querySelectorAll("[data-ugras]").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.ugras))));
   $("#temak").querySelectorAll("form[data-modosit]").forEach((f) => f.addEventListener("submit", modosit));
@@ -315,6 +325,21 @@ function mintaHtml(m, elt) {
   return s;
 }
 
+// Jelzés → mutató: a sor megnyitása (a „Csak eltérők” szűrő kikapcsolásával, ha elrejtené), görgetés, kiemelés
+function kiemel(el) {
+  el.classList.add("kiemelt");
+  setTimeout(() => el.classList.remove("kiemelt"), 2200);
+}
+function mutatMegnyit(id) {
+  if (A.csakElteres && !elteresek().has(id)) A.csakElteres = false;
+  A.nyitott.add(id);
+  rajzolEllenorzes();
+  const sor = $(`#sor-${id}`);
+  if (!sor) return;
+  sor.scrollIntoView({ behavior: "smooth", block: "center" });
+  kiemel(sor);
+}
+
 function sorHtml(m, elt) {
   const [ao, as] = ALLAPOT[m.allapot] || ALLAPOT.ok;
   const nyitott = A.nyitott.has(m.id);
@@ -322,12 +347,15 @@ function sorHtml(m, elt) {
   const eltJel = !elt ? "" : elt.osszevetheto
     ? `<span class="allapot allapot-elteres mt-1">≠ Eltér a mintától</span>`
     : `<span class="allapot allapot-kerdes mt-1">Nem összevethető</span>`;
-  let sor = `<tr class="border-t border-slate-100 ${m.allapot === "figyelmeztetes" ? "bg-amber-50" : ""}">
+  const jelzesek = (A.eredmeny.anomaliak || []).map((a, i) => [a, i]).filter(([a]) => (a.mezok || []).includes(m.id));
+  const jelzesJel = jelzesek.map(([a, i]) =>
+    `<button type="button" data-jelzes="${i}" class="allapot allapot-figyelmeztetes" title="${esc(a.leiras)}">⚠ Jelzés</button>`).join("");
+  let sor = `<tr id="sor-${esc(m.id)}" class="border-t border-slate-100 ${m.allapot === "figyelmeztetes" ? "bg-amber-50" : ""}">
     <td class="p-3"><span class="text-xs text-slate-400 mr-1">${esc(m.id)}</span>${esc(m.megnevezes)}${fogalomJelek(m.megnevezes)}
       ${m.megjegyzes ? `<div class="text-xs text-amber-800 mt-1">${esc(m.megjegyzes)}</div>` : ""}</td>
     <td class="p-3 text-right font-semibold text-lg whitespace-nowrap">${esc(ertekSzoveg(m))}${mintaHtml(m, elt)}</td>
     <td class="p-3 text-slate-600 text-sm">${esc(egyseg)}</td>
-    <td class="p-3"><div class="flex flex-col items-start gap-1"><span class="allapot ${ao}">${esc(as)}</span>${eltJel}</div></td>
+    <td class="p-3"><div class="flex flex-col items-start gap-1"><span class="allapot ${ao}">${esc(as)}</span>${eltJel}${jelzesJel}</div></td>
     <td class="p-3 text-right"><button data-nyit="${esc(m.id)}" class="gomb gomb-masodlagos gomb-kicsi">${nyitott ? "Bezár" : "Honnan jön?"}</button></td></tr>`;
   if (nyitott) sor += `<tr><td colspan="5" class="px-4 pb-4 bg-slate-50">${elteresTeendo(m, elt)}${reszletHtml(m)}</td></tr>`;
   return sor;
