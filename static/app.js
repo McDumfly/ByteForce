@@ -7,7 +7,8 @@ const elements = Object.fromEntries([
   "coverage-number", "coverage-progress", "validation-status", "verification-status",
   "validation-errors", "notices-count", "notices-content", "answers-panel",
   "answers-status", "answers-form", "answers-list", "answers-button", "field-search",
-  "field-filter", "table-count", "metrics-body",
+  "field-filter", "table-count", "metrics-body", "print-button", "questionnaire-status",
+  "questionnaire-body", "print-report",
 ].map((id) => [id, document.getElementById(id)]));
 
 const state = {
@@ -59,6 +60,8 @@ function unitFor(field) {
   return ["", "-", "–", "—", null, undefined].includes(field.unit) ? "" : field.unit;
 }
 
+const areaLabels = {E: "Környezet", S: "Társadalom", G: "Irányítás"};
+
 function formatValue(value, field) {
   if (typeof value === "boolean") return value ? "Igen" : "Nem";
   if (typeof value !== "number") return "—";
@@ -68,6 +71,11 @@ function formatValue(value, field) {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   }).format(value);
+}
+
+function displayValue(value, field) {
+  const unit = typeof value === "number" ? unitFor(field) : "";
+  return formatValue(value, field) + (unit ? " " + unit : "");
 }
 
 function showError(message) {
@@ -196,7 +204,9 @@ function renderResult() {
   renderValidation();
   renderNotices();
   renderAnswers();
+  renderQuestionnaire();
   renderTable();
+  renderPrintReport();
   elements["empty-state"].hidden = true;
   elements["results"].hidden = false;
 }
@@ -327,11 +337,13 @@ function updateExport() {
   const {company, validation} = state.data ?? {};
   if (!validation) {
     exportButton.disabled = true;
+    elements["print-button"].disabled = true;
     note.textContent = "";
     return;
   }
 
   const pending = hasPendingAnswers(company.id);
+  elements["print-button"].disabled = state.busy || pending;
   exportButton.disabled = state.busy || pending || !validation.valid || !validation.complete;
   if (pending) {
     note.textContent = "Alkalmazza a megadott válaszokat.";
@@ -391,9 +403,7 @@ function metricRow(field, value, source, status) {
   title.scope = "row";
   title.append(node("span", field.id, "metric-id"), document.createTextNode(field.label));
 
-  const unit = typeof value === "number" ? unitFor(field) : "";
-  const displayedValue = formatValue(value, field) + (unit ? " " + unit : "");
-  const valueCell = node("td", displayedValue, "metric-value");
+  const valueCell = node("td", displayValue(value, field), "metric-value");
   const statusCell = node("td");
   statusCell.append(status);
   const sourceCell = node("td");
@@ -407,6 +417,124 @@ function metricRow(field, value, source, status) {
   }
   row.append(title, valueCell, statusCell, sourceCell);
   return row;
+}
+
+function hasAnswer(item) {
+  return item.valasz !== null && item.valasz !== undefined;
+}
+
+function questionnaireRow(item, fields) {
+  const row = node("tr");
+  const title = node("th");
+  title.scope = "row";
+  title.append(node("span", item.id, "metric-id"), document.createTextNode(item.kerdes));
+  if (item.megjegyzes) title.append(node("small", item.megjegyzes, "row-note"));
+
+  let answer = "Válaszra vár";
+  if (hasAnswer(item)) {
+    const field = fields.find((candidate) => candidate.id === item.mezok[0]);
+    answer = typeof item.valasz === "boolean"
+      ? formatValue(item.valasz, field)
+      : formatValue(item.valasz, field) + (item.mertekegyseg ? " " + item.mertekegyseg : "");
+  }
+  row.append(
+    title,
+    node("td", answer, hasAnswer(item) ? "metric-value" : "metric-value muted"),
+    node("td", areaLabels[item.terulet] ?? item.terulet),
+    node("td", item.mezok.join(", ") || "—"),
+  );
+  return row;
+}
+
+function renderQuestionnaire() {
+  const {questionnaire = [], fields} = state.data;
+  const open = questionnaire.filter((item) => !hasAnswer(item)).length;
+  elements["questionnaire-status"].textContent = open
+    ? open + " kérdés válaszra vár. A hiánypótlásban adhatja meg."
+    : "Mind a " + questionnaire.length + " kérdés ki van töltve.";
+  elements["questionnaire-body"].replaceChildren(...questionnaire.map((item) => questionnaireRow(item, fields)));
+}
+
+function printTable(headers, rows, className = "") {
+  const table = node("table", "", className);
+  const head = node("tr");
+  head.append(...headers.map((header) => {
+    const cell = node("th", header);
+    cell.scope = "col";
+    return cell;
+  }));
+  const thead = node("thead");
+  thead.append(head);
+  const tbody = node("tbody");
+  tbody.append(...rows);
+  table.append(thead, tbody);
+  return table;
+}
+
+function printSection(title, ...children) {
+  const section = node("section", "", "print-section");
+  section.append(node("h2", title), ...children);
+  return section;
+}
+
+function renderPrintReport() {
+  const {
+    company, document: report, fields, validation, warnings = [],
+    anomaly_labels: labels = {}, questionnaire = [],
+  } = state.data;
+  const values = report.ertekek;
+
+  const header = node("header", "", "print-header");
+  const meta = [
+    company.year ? "Tárgyév: " + company.year : "",
+    "Cégazonosító: " + company.id,
+    "Készült: " + new Date().toLocaleDateString("hu-HU"),
+  ].filter(Boolean).join(" · ");
+  header.append(node("p", "ESG Iránytű · VSME alapmodul jelentés", "report-period"), node("h1", company.name), node("p", meta));
+  if (!validation.complete) {
+    header.append(node("p", "Hiányos jelentés. Hiányzó adatpontok: " + validation.missing.join(", ") + ".", "print-warning"));
+  }
+
+  const summary = node("dl", "", "print-summary");
+  for (const [id, title] of featuredFields) {
+    const field = fields.find((item) => item.id === id);
+    const entry = node("div");
+    entry.append(node("dt", title), node("dd", field ? displayValue(values[id], field) : "—"));
+    summary.append(entry);
+  }
+
+  const notices = report.anomaliak.map((code) => (labels[code] ?? anomalyLabels[code] ?? code) + " (" + code + ")");
+  notices.push(...warnings);
+  const noticeContent = notices.length
+    ? listFeedback([...new Set(notices)])
+    : node("p", "A feldolgozás során nem érkezett jelzés.");
+
+  const dataRows = fields.map((field) => {
+    const row = node("tr");
+    const title = node("th");
+    title.scope = "row";
+    title.append(node("span", field.id, "metric-id"), document.createTextNode(field.label));
+    const source = report.forrasok?.[field.id];
+    row.append(
+      title,
+      node("td", hasValue(values, field.id) ? displayValue(values[field.id], field) : "Hiányzik", "metric-value"),
+      node("td", source ? (Array.isArray(source) ? source.join("\n") : source) : "—", "source-text"),
+    );
+    return row;
+  });
+
+  elements["print-report"].replaceChildren(
+    header,
+    printSection("Összefoglaló", summary),
+    printSection("Ellenőrzést igénylő jelzések", noticeContent),
+    printSection("Beszállítói ESG-kérdőív", printTable(
+      ["Kérdés", "Válasz", "Terület", "Forrásmező"],
+      questionnaire.map((item) => questionnaireRow(item, fields)),
+    )),
+    printSection("Adatpontok forrással és képlettel", printTable(["Mező", "Érték", "Forrás és számítás"], dataRows, "data-table")),
+    node("p", "MI-vel támogatott, helyben futó feldolgozás. A jelentés nem minősül szakértői tanácsadásnak; "
+      + "a számokat a forrásdokumentumokkal együtt ellenőrizze.", "print-disclaimer"),
+  );
 }
 
 function exportReport() {
@@ -446,3 +574,8 @@ elements["answers-form"].addEventListener("submit", (event) => {
 elements["field-search"].addEventListener("input", renderTable);
 elements["field-filter"].addEventListener("change", renderTable);
 elements["export-button"].addEventListener("click", exportReport);
+elements["print-button"].addEventListener("click", () => {
+  if (!state.data) return;
+  renderPrintReport();
+  window.print();
+});

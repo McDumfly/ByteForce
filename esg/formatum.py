@@ -1,5 +1,6 @@
 import json
 import math
+import re
 from pathlib import Path
 
 
@@ -42,6 +43,36 @@ FIELDS = [{
     "question": QUESTIONS.get(item["id"]),
 } for item in CATALOG["mezok"]]
 FIELD_BY_ID = {item["id"]: item for item in FIELDS}
+
+# The catalog's "kérdőív Kxx" references link each questionnaire item to the field that answers it.
+_QUESTIONNAIRE_FIELDS = {
+    match[1]: item["id"]
+    for item in CATALOG["mezok"]
+    if (match := re.search(r"kérdőív (K\d+)", item.get("hivatkozas", "")))
+}
+_CORRUPTION_QUESTION = "K20"
+
+
+def fill_questionnaire(values):
+    answers = []
+    for question in QUESTIONNAIRE["kerdesek"]:
+        code = _QUESTIONNAIRE_FIELDS.get(question["id"])
+        note = None
+        if code is not None:
+            fields, answer = [code], values.get(code)
+        elif question["id"] == _CORRUPTION_QUESTION:
+            fields = ["C01", "C02"]
+            convictions, fines = values.get("C01"), values.get("C02")
+            answer = None if convictions is None or fines is None else convictions > 0 or fines > 0
+            note = "A tárgyévi C01 és C02 adat alapján; az előző két évet a vezetőnek kell megerősítenie."
+        else:
+            fields, answer = [], None
+        answers.append({
+            "id": question["id"], "terulet": question["terulet"], "kerdes": question["kerdes"],
+            "tipus": question["tipus"], "mertekegyseg": question.get("mertekegyseg"),
+            "valasz": answer, "mezok": fields, "megjegyzes": note,
+        })
+    return answers
 
 
 def value_has_type(value, field_type):

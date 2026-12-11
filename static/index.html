@@ -66,7 +66,10 @@
           <h2 id="company-title"></h2>
         </div>
         <div class="report-actions">
-          <button type="button" class="button button-primary" id="export-button" aria-describedby="export-note" disabled>JSON letöltése</button>
+          <div class="action-buttons">
+            <button type="button" class="button button-outline" id="print-button" disabled>PDF-riport</button>
+            <button type="button" class="button button-primary" id="export-button" aria-describedby="export-note" disabled>JSON letöltése</button>
+          </div>
           <p id="export-note" class="export-note"></p>
         </div>
       </section>
@@ -113,6 +116,28 @@
         </form>
       </section>
 
+      <section class="card table-card" aria-labelledby="questionnaire-title">
+        <div class="section-header">
+          <div>
+            <h2 id="questionnaire-title">Beszállítói ESG-kérdőív</h2>
+            <p id="questionnaire-status" role="status"></p>
+          </div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="Kitöltött beszállítói kérdőív">
+          <table class="questionnaire-table">
+            <thead>
+              <tr>
+                <th scope="col">Kérdés</th>
+                <th scope="col" class="value-column">Válasz</th>
+                <th scope="col">Terület</th>
+                <th scope="col">Forrásmező</th>
+              </tr>
+            </thead>
+            <tbody id="questionnaire-body"></tbody>
+          </table>
+        </div>
+      </section>
+
       <section class="card table-card" aria-labelledby="metrics-title">
         <div class="section-header table-heading">
           <div>
@@ -151,6 +176,8 @@
       </section>
     </div>
   </main>
+
+  <article class="print-report" id="print-report"></article>
 
   <footer class="shell footer">
     <p>MI-vel támogatott feldolgozás. A kimenet nem minősül szakértői tanácsadásnak.</p>

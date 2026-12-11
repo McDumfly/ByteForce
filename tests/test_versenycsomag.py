@@ -8,7 +8,7 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from app import app
-from esg.formatum import FIELD_BY_ID, validate_document, values_match
+from esg.formatum import FIELD_BY_ID, fill_questionnaire, validate_document, values_match
 
 
 # Typed responses entered in place of a participant reading the mock interviews.
@@ -66,6 +66,17 @@ class FormatAndEndpointsTests(unittest.TestCase):
         self.assertFalse(validation["complete"])
         self.assertEqual(len(validation["errors"]), 3)
         self.assertEqual(len(validation["missing"]), 51)
+
+    def test_questionnaire_answers_come_from_catalog_fields(self):
+        values = {"E08": 120.5, "P01": True, "C01": 0, "C02": 0}
+        answers = {item["id"]: item for item in fill_questionnaire(values)}
+        self.assertEqual(len(answers), 22)
+        self.assertEqual((answers["K03"]["valasz"], answers["K03"]["mezok"]), (120.5, ["E08"]))
+        self.assertIs(answers["K01"]["valasz"], True)
+        self.assertIs(answers["K20"]["valasz"], False)
+        self.assertIsNone(answers["K05"]["valasz"])
+        self.assertTrue(all(item["mezok"] for item in answers.values()))
+        self.assertIs(fill_questionnaire({"C01": 0, "C02": 50_000})[19]["valasz"], True)
 
     def test_numeric_comparison_uses_catalog_precision(self):
         field = FIELD_BY_ID["E01"]
@@ -151,6 +162,7 @@ class ContestPackageTests(unittest.TestCase):
                 self.assertTrue(all(source.strip() for source in document["forrasok"].values()))
                 for field in answers:
                     self.assertIn("Ügyvezetői válasz a felületen", document["forrasok"][field])
+                self.assertTrue(all(item["valasz"] is not None for item in payload["questionnaire"]))
 
 
 if __name__ == "__main__":

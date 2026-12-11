@@ -7,7 +7,7 @@ from flask import Flask, request
 from esg.bundle import Bundle, BundleError
 from esg.formatum import (
     ANOMALIES, FACTORS, FIELDS, FIELD_BY_ID, FORMAT, QUESTIONS,
-    compare_reference, validate_document, value_has_type,
+    compare_reference, fill_questionnaire, validate_document, value_has_type,
 )
 from esg.invoices import compute_invoice_metrics
 from esg.workbooks import compute_workbook_metrics
@@ -96,6 +96,7 @@ def process():
     return {
         "document": document, "company": company, "fields": FIELDS,
         "warnings": list(dict.fromkeys(warnings)), "anomaly_labels": ANOMALIES,
+        "questionnaire": fill_questionnaire(values),
         "validation": validate_document(document),
         "verification": compare_reference(document, reference) if reference is not None else None,
     }
