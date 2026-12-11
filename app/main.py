@@ -15,7 +15,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import config, dokumentumok, kimenet, motor, munkamenet
+from . import bonusz, config, dokumentumok, kimenet, motor, munkamenet
 from .munkamenet import HibasKeres
 
 log = logging.getLogger("esg.app")
@@ -124,6 +124,7 @@ def _valasz(sid: str, a: dict) -> dict:
         if k.get("valasz") is None and k["id"] in (a.get("valaszok") or {}):
             k["valasz"] = a["valaszok"][k["id"]]
     e["sid"] = sid
+    bonusz.kiegeszit(e, a)
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
     e["ai_beallitas"] = config.ai_beallitas()
     return e
@@ -143,6 +144,7 @@ def valaszok(k: FeldolgozasKeres):
     a = munkamenet.allapot(k.sid)
     tiszta = {kid: v for kid, v in (k.valaszok or {}).items() if v is not None and v != ""}
     a["valaszok"] = {**(a.get("valaszok") or {}), **tiszta}
+    a.pop("jovahagyas", None)
     munkamenet.allapot_ment(k.sid, a)
     return _futtat(k.sid)
 
@@ -213,3 +215,7 @@ def export_kerdoiv(sid: str, formatum: str = "pdf"):
         return _letoltes(dokumentumok.kerdoiv_xlsx(e), _fajlnev(e, "kerdoiv.xlsx"),
                          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     return _letoltes(dokumentumok.kerdoiv_pdf(e), _fajlnev(e, "kerdoiv.pdf"), "application/pdf")
+
+
+# Jóváhagyás és bónuszfunkciók (külön modulban)
+app.include_router(bonusz.router)

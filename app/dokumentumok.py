@@ -9,7 +9,7 @@ from fpdf.enums import XPos, YPos
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 
-from . import config
+from . import bonusz, config
 from .kimenet import TEMAK, kitoltott_kerdoiv, mezo_szoveg
 
 NYILATKOZAT = ("Ez a dokumentum mesterséges intelligenciát is használó eszközzel, a feltöltött dokumentumokból "
@@ -107,6 +107,7 @@ def vsme_pdf(eredmeny: dict) -> bytes:
     pdf.szoveg(f"{ceg.get('cegnev', '')}  ·  tárgyév: {adat.get('targyev', 2025)}  ·  készült: {date.today().isoformat()}", 10, SZURKE)
     pdf.ln(3)
     pdf.doboz(NYILATKOZAT + " " + _ai_sor(eredmeny))
+    bonusz.pdf_jovahagyas(pdf, eredmeny)
     if eredmeny.get("_demo"):
         pdf.doboz("DEMÓ: ez a jelentés a fejlesztési referenciaadatokból készült, nem a számítási motorral.", (255, 210, 210))
 
@@ -151,7 +152,11 @@ def vsme_pdf(eredmeny: dict) -> bytes:
             pdf.ln(1)
         for m in sajat:
             _mezo_blokk(pdf, m)
+        if b == "B2":
+            bonusz.pdf_javaslatok(pdf, eredmeny)
         pdf.ln(2)
+
+    bonusz.pdf_osszehasonlitas(pdf, eredmeny)
 
     # Anomáliák
     pdf.add_page()

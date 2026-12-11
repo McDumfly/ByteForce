@@ -177,7 +177,7 @@ def kerdes_mezo_terkep() -> dict[str, str]:
 
 
 def kitoltott_kerdoiv(eredmeny: dict) -> list[dict]:
-    sablon = config.kerdoiv_sablon()
+    sablon = eredmeny.get("_kerdoiv_sablon") or config.kerdoiv_sablon()  # munkamenetenként feltölthető
     terkep = kerdes_mezo_terkep()
     mezok = {m["id"]: m for m in eredmeny.get("mezok", [])}
     ert = ertekek(eredmeny)
