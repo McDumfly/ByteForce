@@ -218,6 +218,8 @@ select.mezo { appearance: none; -webkit-appearance: none; }
 .tabla-hely { overflow-x: auto; }
 .cel-urlap { display: grid; grid-template-columns: 1fr 90px 90px; gap: 8px; margin-top: 14px; }
 .cel-urlap .mezo { height: 48px; font-size: 16px; }
+.nav-urlap { grid-template-columns: 1fr 1fr 1fr; }
+.nav-belepes { grid-template-columns: 1fr 1fr; }
 
 /* ---------------------------------------------------------------- 4. jóváhagyás */
 .jovahagy { background: var(--s1); border-radius: var(--r); padding: 20px; margin-top: 28px; box-shadow: var(--arny); }

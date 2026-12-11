@@ -10,3 +10,4 @@ reszletes_0*.json
 valaszok_04.json
 kulcs/
 .DS_Store
+.env.nav

@@ -594,7 +594,15 @@ function rajzExtrak() {
     </section>
     <section class="tema"><div class="tema-fej"><h2>NAV Online Számla</h2></div>
       <div class="kartya"><p style="margin-top:0">Ha letölti a NAV-ból a számlák XML-exportját, az energiaszámlákat hozzáadjuk. Amit PDF-ben is feltöltött, azt nem számoljuk kétszer.</p>
-        <div class="gombsor">${fajlGomb("NAV XML feltöltése", ".xml", "x-nav")}${e.nav_import ? `<span class="halk" style="align-self:center">${esc(e.nav_import.energia_tetelek)} tétel beolvasva</span>` : ""}</div></div></section>`;
+        <div class="gombsor">${fajlGomb("NAV XML feltöltése", ".xml", "x-nav")}${e.nav_import ? `<span class="halk" style="align-self:center">${e.nav_import.elo ? esc(e.nav_import.szamlak) + " számla, " : ""}${esc(e.nav_import.energia_tetelek)} energiatétel beolvasva</span>` : ""}</div>
+        <h3 style="margin-top:18px">Élő lekérdezés a NAV-ból</h3>
+        <p style="font-size:14px">A cég NAV technikai felhasználójával közvetlenül lekérjük a számlákat (csak olvasás, a belépési adatokat nem mentjük).</p>
+        <div class="cel-urlap nav-urlap"><label class="sr-only" for="x-nav-irany">Irány</label><select id="x-nav-irany" class="mezo"><option value="INBOUND">Bejövő számlák</option><option value="INBOUND,OUTBOUND">Bejövő és kimenő</option><option value="OUTBOUND">Kimenő számlák</option></select>
+          <label class="sr-only" for="x-nav-tol">Ettől</label><input id="x-nav-tol" class="mezo" type="date" value="2025-01-01">
+          <label class="sr-only" for="x-nav-ig">Eddig</label><input id="x-nav-ig" class="mezo" type="date" value="2025-12-31"></div>
+        <details id="x-nav-belepes" style="margin-top:10px"${A.navSzerver ? "" : " open"}><summary>Technikai felhasználó${A.navSzerver ? " (a szerveren beállítva)" : ""}</summary>
+          <div class="cel-urlap nav-belepes"><input id="x-nav-login" class="mezo" placeholder="Login" autocomplete="off"><input id="x-nav-jelszo" class="mezo" type="password" placeholder="Jelszó" autocomplete="new-password"><input id="x-nav-kulcs" class="mezo" type="password" placeholder="XML aláírókulcs" autocomplete="off"><input id="x-nav-adoszam" class="mezo" placeholder="Adószám (8 jegy)" inputmode="numeric"><select id="x-nav-env" class="mezo"><option value="prod">Éles NAV</option><option value="test">NAV teszt</option></select></div></details>
+        <div class="gombsor"><button type="button" class="gomb gomb-kicsi" id="x-nav-lekeres">Lekérés a NAV-ból</button></div></div></section>`;
   $$("[data-jav]").forEach((b) => b.addEventListener("click", () => javaslatLap(js[Number(b.dataset.jav)])));
   const f1 = $("#x-elozo"); f1.addEventListener("change", () => f1.files[0] && extraForm("/api/elozo_ev", { file: f1.files[0] }, "Beolvasás", "Betöltve."));
   $("#x-demo").addEventListener("click", () => extraForm("/api/elozo_ev", { demo: "1" }, "Betöltés", "Betöltve a kitalált tavalyi év."));
@@ -604,6 +612,13 @@ function rajzExtrak() {
   });
   const ct = $("#x-cel-torol"); if (ct) ct.addEventListener("click", () => extraJson("/api/celok", { celok: [] }, "Törlés", "Célok törölve."));
   const nf = $("#x-nav"); nf.addEventListener("change", () => nf.files[0] && extraForm("/api/nav", { file: nf.files[0] }, "NAV-számlák beolvasása", "Beolvasva."));
+  if (A.navSzerver === undefined) api("/api/nav/beallitas").then((r) => { A.navSzerver = !!(r && r.beallitva); const d = $("#x-nav-belepes"); if (d && A.navSzerver) d.open = false; }).catch(() => { A.navSzerver = false; });
+  $("#x-nav-lekeres").addEventListener("click", () => {
+    const m = { tol: $("#x-nav-tol").value, ig: $("#x-nav-ig").value, irany: $("#x-nav-irany").value };
+    const login = $("#x-nav-login").value.trim();
+    if (login) Object.assign(m, { login, password: $("#x-nav-jelszo").value, sign_key: $("#x-nav-kulcs").value, tax_number: $("#x-nav-adoszam").value, env: $("#x-nav-env").value });
+    extraForm("/api/nav/lekeres", m, "Számlák lekérése a NAV-ból", "NAV-számlák beolvasva.");
+  });
 }
 function javaslatLap(j) {
   $("#reszlet-felcim").textContent = "Javaslat";
