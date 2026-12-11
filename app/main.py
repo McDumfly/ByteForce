@@ -87,7 +87,8 @@ async def ceg_feltoltes(
     a["figyelmeztetesek"] = figyelmeztetesek
     munkamenet.allapot_ment(sid, a)
     return {"sid": sid, "fajlok": lista, "ceg_mappa": munkamenet.ceg_mappa(sid).name,
-            "figyelmeztetesek": figyelmeztetesek}
+            "osszes_fajl": sum(1 for p in (munkamenet.mappa(sid) / "ceg").rglob("*") if p.is_file()),
+            "cegek": munkamenet.cegek(sid), "figyelmeztetesek": figyelmeztetesek}
 
 
 # --------------------------------------------------------------------------
@@ -96,6 +97,7 @@ async def ceg_feltoltes(
 class FeldolgozasKeres(BaseModel):
     sid: str
     valaszok: dict[str, Any] | None = None
+    ceg: str | None = None  # a feltöltésben talált cég mappája (több cégnél kötelező)
 
 
 class FelulbiralasKeres(BaseModel):
@@ -133,6 +135,13 @@ def _valasz(sid: str, a: dict) -> dict:
 
 @app.post("/api/feldolgozas")
 def feldolgozas(k: FeldolgozasKeres):
+    if k.ceg:
+        munkamenet.ceg_valaszt(k.sid, k.ceg)
+    elif not munkamenet.allapot(k.sid).get("ceg_mappa"):
+        talalt = munkamenet.cegek(k.sid)
+        if len(talalt) > 1:
+            raise HibasKeres(f"A feltöltésben {len(talalt)} cég van ({', '.join(c['cegnev'] for c in talalt)}). "
+                             "Válassza ki, melyiket dolgozzuk fel, majd indítsa el a feldolgozást.")
     if k.valaszok is not None:
         a = munkamenet.allapot(k.sid)
         a["valaszok"] = {**(a.get("valaszok") or {}), **k.valaszok}

@@ -307,3 +307,47 @@ def test_jelzes_hozzarendeles_dokumentum_mappa_es_ismeretlen():
     }
     anomalia_mezok(e)
     assert [a["mezok"] for a in e["anomaliak"]] == [["E01"], ["E05", "E06"], [], []]
+
+
+def _tobb_ceges_zip() -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for cid in ("01", "02"):
+            forras = CSOMAG / "mintacegek" / CEGEK[cid]
+            for p in forras.rglob("*"):
+                if p.is_file() and p.name != "tulajdonosi_valaszok.md":
+                    z.write(p, f"csomag/mintacegek/{CEGEK[cid]}/{p.relative_to(forras).as_posix()}")
+    return buf.getvalue()
+
+
+def test_tobb_ceg_valasztas_nelkul_nem_indul(kliens):
+    r = kliens.post("/api/ceg", files=[("files", ("csomag.zip", _tobb_ceges_zip(), "application/zip"))])
+    assert r.status_code == 200, r.text
+    cegek = r.json()["cegek"]
+    assert [c["cegnev"] for c in cegek] == ["Kovászos Kenyér Kft.", "Precízfém Kft."]
+    assert cegek[1]["mappa"] == f"csomag/mintacegek/{CEGEK['02']}" and cegek[1]["fajlok"] > 10
+    assert r.json()["osszes_fajl"] == sum(c["fajlok"] for c in cegek)
+    sid = r.json()["sid"]
+    hiba = kliens.post("/api/feldolgozas", json={"sid": sid})
+    assert hiba.status_code == 400 and "2 cég" in hiba.json()["hiba"]
+    e = kliens.post("/api/feldolgozas", json={"sid": sid, "ceg": cegek[1]["mappa"]}).json()
+    assert e["ceg"]["cegnev"] == "Precízfém Kft." and e["kimenet"]["ceg"] == "02"
+    # a választás megmarad (pl. válaszoknál, újratöltéskor)
+    assert kliens.get(f"/api/eredmeny?sid={sid}").json()["ceg"]["cegnev"] == "Precízfém Kft."
+
+
+def test_ceg_valasztas_ellenoriz_es_valtaskor_torol(kliens):
+    r = kliens.post("/api/ceg", files=[("files", ("csomag.zip", _tobb_ceges_zip(), "application/zip"))]).json()
+    sid, cegek = r["sid"], r["cegek"]
+    assert kliens.post("/api/feldolgozas", json={"sid": sid, "ceg": "../masik"}).status_code == 400
+    kliens.post("/api/feldolgozas", json={"sid": sid, "ceg": cegek[0]["mappa"], "valaszok": {"P01": True}})
+    from app import munkamenet
+    assert munkamenet.allapot(sid)["valaszok"] == {"P01": True}
+    kliens.post("/api/feldolgozas", json={"sid": sid, "ceg": cegek[1]["mappa"]})
+    assert munkamenet.allapot(sid)["valaszok"] == {}
+
+
+def test_egy_ceg_es_mintaceg_valasztas_nelkul_indul(kliens):
+    r = kliens.post("/api/ceg", files=[("files", ("ceg.zip", _ceg_zip(), "application/zip"))]).json()
+    assert len(r["cegek"]) == 1 and r["cegek"][0]["cegnev"] == "Kovászos Kenyér Kft."
+    assert kliens.post("/api/feldolgozas", json={"sid": r["sid"]}).status_code == 200

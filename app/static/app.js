@@ -100,16 +100,55 @@ async function feltolt(parok) {
   await feltoltesKuldes(fd, `${parok.length} fájl feltöltése…`);
 }
 
-async function feltoltesKuldes(fd, szoveg) {
+// Feltöltés után a feldolgozás (OCR, számítás) csak megerősítésre indul; a mintacég gombja maga a megerősítés.
+async function feltoltesKuldes(fd, szoveg, azonnal = false) {
   try {
     tolt(true, szoveg);
     const r = await api("/api/ceg", { method: "POST", body: fd });
     A.sid = r.sid; tarol("esg_sid", r.sid);
-    A.valaszok = {}; A.nyitott.clear(); A.csakElteres = false;
-    $("#feltoltott").classList.remove("hidden");
-    $("#feltoltott").innerHTML = `<p class="font-semibold">✓ ${r.fajlok.length} fájl megérkezett (${esc(r.ceg_mappa)}).</p>`;
-    tolt(true, "Dokumentumok feldolgozása, számítás…");
-    A.eredmeny = await postJson("/api/feldolgozas", { sid: A.sid });
+    A.eredmeny = null; A.valaszok = {}; A.nyitott.clear(); A.csakElteres = false;
+    frissit();
+    if (azonnal) { $("#feltoltott").classList.add("hidden"); tolt(false); await feldolgozasInditas(r.cegek.length === 1 ? r.cegek[0] : null); return; }
+    rajzolMegerosites(r);
+  } catch (e) { hiba(e.message); } finally { tolt(false); }
+}
+
+function rajzolMegerosites(r) {
+  const cegek = r.cegek || [];
+  const leiras = (c) => `${c.cegnev} – ${c.mappa === "." ? "a feltöltés gyökere" : c.mappa} (${c.fajlok} fájl)`;
+  let valaszto;
+  if (cegek.length > 1) {
+    valaszto = `<p class="mt-3 font-semibold">${cegek.length} céget találtunk. Válassza ki, melyiket dolgozzuk fel:</p>
+      <select id="ceg-valaszto" class="mt-2 w-full border-2 border-slate-300 rounded-xl px-3 py-2 text-lg">
+        <option value="">– Válasszon céget –</option>
+        ${cegek.map((c, i) => `<option value="${i}">${esc(leiras(c))}</option>`).join("")}</select>`;
+  } else if (cegek.length === 1) {
+    valaszto = `<p class="mt-3">Cég: <b>${esc(cegek[0].cegnev)}</b> <span class="text-slate-500">(${esc(cegek[0].mappa === "." ? "a feltöltés gyökere" : cegek[0].mappa)})</span></p>`;
+  } else {
+    valaszto = `<p class="mt-3 text-amber-900">${esc((r.figyelmeztetesek || [])[0] || "Nem találtunk cégadatokat, a feltöltés egészét dolgozzuk fel.")}</p>`;
+  }
+  const hely = $("#feltoltott");
+  hely.classList.remove("hidden");
+  hely.innerHTML = `<p class="font-semibold">✓ ${r.osszes_fajl ?? r.fajlok.length} fájl megérkezett.</p>${valaszto}
+    <p class="text-sm text-slate-500 mt-3">A feldolgozás (szövegfelismerés, számítás) cégenként akár egy-két percig is tarthat.</p>
+    <button id="feldolgozas-gomb" type="button" class="gomb gomb-fo mt-3" ${cegek.length > 1 ? "disabled" : ""}>Feldolgozás indítása</button>`;
+  const gomb = $("#feldolgozas-gomb");
+  const sel = $("#ceg-valaszto");
+  if (sel) sel.addEventListener("change", () => { gomb.disabled = sel.value === ""; gomb.classList.toggle("opacity-50", gomb.disabled); });
+  gomb.classList.toggle("opacity-50", gomb.disabled);
+  gomb.addEventListener("click", () => {
+    const ceg = sel ? cegek[Number(sel.value)] : cegek[0] || null;
+    if (sel && sel.value === "") return;
+    feldolgozasInditas(ceg);
+  });
+  hely.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function feldolgozasInditas(ceg) {
+  hiba(null);
+  try {
+    tolt(true, ceg ? `${ceg.cegnev} feldolgozása: dokumentumok olvasása, számítás…` : "Dokumentumok feldolgozása, számítás…");
+    A.eredmeny = await postJson("/api/feldolgozas", ceg ? { sid: A.sid, ceg: ceg.mappa } : { sid: A.sid });
     frissit();
     const nyitott = (A.eredmeny.kerdesek || []).filter((k) => k.valasz === null || k.valasz === undefined);
     ugras(nyitott.length ? 2 : 3);
@@ -133,7 +172,7 @@ function feltoltesBeallit() {
   $("#fajl-input").addEventListener("change", (e) => feltolt([...e.target.files].map((f) => [f, f.name])));
   $("#mintaceg-gomb").addEventListener("click", () => {
     const fd = new FormData(); fd.append("mintaceg", $("#mintaceg").value);
-    feltoltesKuldes(fd, "Mintacég betöltése…");
+    feltoltesKuldes(fd, "Mintacég betöltése…", true);
   });
 }
 

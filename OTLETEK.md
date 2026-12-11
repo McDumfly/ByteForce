@@ -7,6 +7,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 - Megvalósítva: **1. Eltérő mezők összevetése a mintával**, a FastAPI-alkalmazásra átültetve (3. lépés: mintaérték, különbség, „Csak a mintától eltérők” szűrő; `app/referencia.py`).
 - Megvalósítva: **2. Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json**: beágyazott ZIP-nél konkrét teendőt adó hibaüzenet, hiányzó cégadatoknál figyelmeztető sáv az érintett mezőkkel (`munkamenet.feltoltes_ellenoriz`).
 - Megvalósítva: **3. A feldolgozási jelzések vezessenek az érintett mutatókhoz**: a „Ezekre figyeljen” kártyákon az érintett mutatók gombjai (a sort megnyitják és kiemelik), a sorokban „⚠ Jelzés” visszahivatkozás (`kimenet.anomalia_mezok`).
+- Megvalósítva: **4. A vállalat feldolgozása induljon külön megerősítéssel**: feltöltés után a talált cég(ek) és a „Feldolgozás indítása” gomb; több cégnél kötelező választás (a szerver is megköveteli), a mintacég egy kattintás marad (`munkamenet.cegek`, `ceg_valaszt`).
 
 Értékelési szempontok (súly): Várható hatás (30), Bizonyítékok erőssége (25), Megvalósíthatóság a megadott időlimiten belül (20), Ráfordítás arányossága (15), Kockázatok kezelhetősége (10).
 
@@ -35,7 +36,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 | 43 | [A mérőállás-alapú számlapótlás mutassa a mérőóra-visszaállítás bizonytalanságát](#43) | 71 | 90 perc | codex-1 | döntésre vár |
 | 9 | [A formátumhibák vezessenek az érintett adatponthoz](#9) | 70 | 35 perc | codex-1 | döntésre vár |
 | 24 | [A ZIP-méretkorlát hibája mutassa meg, mit kell javítani](#24) | 70 | 20 perc | codex-1 | döntésre vár |
-| 4 | [A vállalat feldolgozása induljon külön megerősítéssel](#4) | 69 | 25 perc | codex-1 | döntésre vár |
+| 4 | [A vállalat feldolgozása induljon külön megerősítéssel](#4) | 69 | 25 perc | codex-1 | megvalósítva |
 | 25 | [Az átfedő számlázási időszakok kapjanak ellenőrizhető jelzést](#25) | 69 | 180 perc | codex-1 | döntésre vár |
 | 13 | [Az éves számlafedezet hiányzó szélei is kapjanak jelzést](#13) | 68 | 90 perc | codex-1 | döntésre vár |
 | 2 | [Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json](#2) | 67 | 35 perc | claude-1 | megvalósítva |
@@ -134,7 +135,7 @@ A javaslat fő állítása igaz: a jelzések és a mutatótábla külön rendere
 <a id="4"></a>
 ### 4. A vállalat feldolgozása induljon külön megerősítéssel
 
-Pont: **69** · Szerző: codex-1 · Becsült idő: 25 perc
+Pont: **69** · Szerző: codex-1 · Becsült idő: 25 perc · **Megvalósítva**
 
 **Probléma:** A versenycsomagot feldolgozó felhasználó ZIP kiválasztása után automatikusan elindítja az első vállalat feldolgozását; a vállalatválasztás módosítása is azonnal új feldolgozást indít. Több céget tartalmazó csomagnál így a felhasználó még a cégnév ellenőrzése előtt elindíthatja az időigényes OCR-feldolgozást.
 

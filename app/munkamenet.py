@@ -91,9 +91,44 @@ def mintaceg_masol(sid: str, nev: str) -> None:
     shutil.copytree(forras, cel, dirs_exist_ok=True, ignore=shutil.ignore_patterns("tulajdonosi_valaszok.md", ".*"))
 
 
-def ceg_mappa(sid: str) -> Path:
-    """A cég gyökérmappája: ahol a 00_cegadatok.json van (ha van), különben a feltöltés gyökere."""
+def cegek(sid: str) -> list[dict]:
+    """A feltöltésben talált cégek: minden mappa, amelyben cégadat-JSON van (a motor „cegadat” szabálya szerint)."""
     gyoker = mappa(sid) / "ceg"
+    mappak = sorted({p.parent for p in gyoker.rglob("*.json") if "cegadat" in p.name.lower()},
+                    key=lambda p: p.relative_to(gyoker).as_posix())
+    # egymásba ágyazott találatnál a külső mappa a cég (a belső csak almappa)
+    mappak = [m for m in mappak if not any(m != k and k in m.parents for k in mappak)]
+    out = []
+    for m in mappak:
+        nev = m.name
+        for p in sorted(m.glob("*.json")):
+            if "cegadat" in p.name.lower():
+                try:
+                    nev = json.loads(p.read_text(encoding="utf-8")).get("cegnev") or nev
+                except (OSError, ValueError, AttributeError):
+                    pass
+                break
+        out.append({"mappa": m.relative_to(gyoker).as_posix() or ".", "cegnev": nev,
+                    "fajlok": sum(1 for p in m.rglob("*") if p.is_file())})
+    return out
+
+
+def ceg_valaszt(sid: str, rel: str) -> None:
+    """A feldolgozandó cég rögzítése. Másik cégre váltáskor a korábbi válaszok és javítások törlődnek."""
+    if rel not in {c["mappa"] for c in cegek(sid)}:
+        raise HibasKeres("A kiválasztott cég nem található a feltöltésben. Töltse fel újra a dokumentumokat.")
+    a = allapot(sid)
+    if a.get("ceg_mappa") != rel:
+        a.update({"ceg_mappa": rel, "valaszok": {}, "felulbiralasok": {}, "eredmeny": None})
+        allapot_ment(sid, a)
+
+
+def ceg_mappa(sid: str) -> Path:
+    """A cég gyökérmappája: a kiválasztott cég, különben ahol a 00_cegadatok.json van, különben a feltöltés gyökere."""
+    gyoker = mappa(sid) / "ceg"
+    valasztott = allapot(sid).get("ceg_mappa")
+    if valasztott and (gyoker / valasztott).is_dir():
+        return gyoker / valasztott
     talalat = sorted(gyoker.rglob("00_cegadatok.json"), key=lambda p: len(p.parts))
     if talalat:
         return talalat[0].parent
