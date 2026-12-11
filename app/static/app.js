@@ -413,6 +413,9 @@ function agazatHtml(a) {
           : `<p class="text-slate-600">Nincs kiemelt ágazati teendő az adatok alapján.</p>`}
       </div>
     </div>
+    ${(a.minositesek || []).map((m) => `<div class="mt-4 p-4 rounded-xl bg-amber-50 border border-amber-300">
+      <h4 class="font-bold mb-1">🏅 Vevői elvárás: ${esc(m.nev)}</h4>
+      <p class="text-sm text-slate-700">${esc(m.szoveg)}</p></div>`).join("")}
     <p class="text-xs text-slate-500 mt-3">${esc(a.megjegyzes)}</p></div>`;
 }
 

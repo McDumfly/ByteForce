@@ -1,5 +1,5 @@
 {
-  "_megjegyzes": "Ágazati profilok a cégvezetői nézethez. 'teaor': ágazatszám (pl. \"10\"), tartomány (\"22-30\") vagy ág betűje (\"H\"); az első illeszkedő profil érvényes, az utolsó az alapértelmezett. 'mezo': a mezok.json azonosítója. A 'lepesek' közül csak az jelenik meg, amelyik mezője a cégnél nem nulla (vagy logikai mezőnél hamis). Az 'energia_teendok' a „Mit jelent ez nekem?” fő teendőjét szabja az ágazatra.",
+  "_megjegyzes": "Ágazati profilok a cégvezetői nézethez. 'teaor': ágazatszám (pl. \"10\"), tartomány (\"22-30\") vagy ág betűje (\"H\"); az első illeszkedő profil érvényes, az utolsó az alapértelmezett. 'mezo': a mezok.json azonosítója. A 'lepesek' közül csak az jelenik meg, amelyik mezője a cégnél nem nulla (vagy logikai mezőnél hamis). Az 'energia_teendok' a „Mit jelent ez nekem?” fő teendőjét szabja az ágazatra. A 'minositesek' a vevők által jellemzően kért külső minősítéseket írja le (tájékoztató szöveg, nem a cég adataiból számolt).",
   "profilok": [
     {
       "id": "elelmiszer",
@@ -31,9 +31,9 @@
     },
     {
       "id": "gyartas",
-      "nev": "Fém-, gép- és műanyagipari gyártás",
-      "teaor": ["22-30", "33"],
-      "bevezeto": "A gyártó beszállítóktól – különösen az autó- és gépipari vevők – egyre gyakrabban kérnek kibocsátási adatot, tanúsított környezet- és munkavédelmi rendszert. Itt az áram, a veszélyes hulladék és a munkabiztonság a kulcs.",
+      "nev": "Vegy-, fém-, gép- és műanyagipari gyártás",
+      "teaor": ["20-30", "33"],
+      "bevezeto": "A gyártó beszállítóktól – különösen az autó-, vegy- és gépipari vevők – egyre gyakrabban kérnek kibocsátási adatot, tanúsított környezet- és munkavédelmi rendszert. Itt az áram, a veszélyes hulladék és a munkabiztonság a kulcs.",
       "fokusz": [
         {"mezo": "E01", "miert": "A megmunkáló gépek, sűrített levegő és a csarnokvilágítás áramigénye általában a legnagyobb tétel."},
         {"mezo": "H02", "miert": "Az olajos, emulziós és festékes veszélyes hulladék szabályos kezelése auditokon is kiemelt szempont."},
@@ -52,6 +52,9 @@
         {"mezo": "E01", "cim": "Napelem a csarnoktetőn", "szoveg": "A nagy, sík tetőfelület és a nappali műszak jó egyezést ad: a megtermelt áram nagy része helyben fogy el."},
         {"mezo": "P02", "cim": "ISO 14001 előkészítése", "szoveg": "Az autó- és gépipari vevők gyakran elvárják vagy előnyben részesítik; az első lépés a környezeti szempontok és jogszabályok összegyűjtése."},
         {"mezo": "P05", "cim": "Visszaélés-bejelentési csatorna", "szoveg": "Egy egyszerű, bizalmas bejelentési lehetőség (e-mail-cím vagy űrlap) a vevői kérdőívek visszatérő kérdése."}
+      ],
+      "minositesek": [
+        {"nev": "EcoVadis-minősítés", "szoveg": "Sok multi – főleg az autóipar és a vegyipar – a beszállítóitól EcoVadis-értékelést kér. Ez egy francia magáncég fenntarthatósági minősítése, amely az EU-ban a legelterjedtebb, mert a nagyvállalatok ezzel teljesítik a CSRD- és az ellátásilánc-átvilágítási kötelezettségeiket. Jogszabály nem írja elő, de a vevők gyakran minimum pontszámot vagy érmet (bronz, ezüst, arany, platina) kötnek ki. A 0–100 pontos értékelés négy témát vizsgál: környezet, munkaügy és emberi jogok, etika, fenntartható beszerzés. Az itt összegyűjtött adatok és szabályzatok (környezetvédelmi, munkavédelmi, etikai kódex, bejelentési csatorna) az EcoVadis-kérdőív kitöltését is megkönnyítik."}
       ],
       "energia_teendok": {
         "E01": "a gépek és a sűrített levegő hatékonysága (szivárgáskeresés, frekvenciaváltók, LED-világítás), illetve egy tetőre szerelt napelem",
@@ -80,6 +83,9 @@
         {"mezo": "E05", "cim": "Útvonal- és rakománytervezés", "szoveg": "Kevesebb üres futás és jobb kihasználtság: ugyanannyi fuvar kevesebb kilométerből."},
         {"mezo": "E05", "cim": "Flottacsere tervezése", "szoveg": "A legidősebb, legtöbbet fogyasztó járművek cseréjének ütemezése; városi fuvarra elektromos kisteherautó is szóba jöhet."},
         {"mezo": "P02", "cim": "Környezetirányítás", "szoveg": "A nagy megbízók tendereinél az ISO 14001 vagy egy dokumentált környezetvédelmi rendszer előnyt jelent."}
+      ],
+      "minositesek": [
+        {"nev": "EcoVadis-minősítés", "szoveg": "Az autó- és vegyipari megbízók a logisztikai partnereiktől is egyre gyakrabban kérnek EcoVadis-értékelést. Ez egy francia magáncég fenntarthatósági minősítése, az EU-ban a legelterjedtebb. Jogszabály nem írja elő, de a megbízók gyakran minimum pontszámot vagy érmet (bronz, ezüst, arany, platina) kötnek ki. A flotta üzemanyag-adatai és a dokumentált szabályzatok adják az értékelés alapját."}
       ],
       "energia_teendok": {
         "E05": "a flotta üzemanyag-fogyasztása (takarékos vezetés, jobb útvonal- és rakománytervezés, a legidősebb járművek cseréje)",

@@ -24,6 +24,14 @@ def test_besorolas_profilok():
     assert agazat.besorol({"ceg": {"adatok": {}}, "mezok": []}) is None
 
 
+def test_ecovadis_minosites_az_auto_es_vegyipari_beszallitoknal():
+    for teaor in ("2016 – Műanyag-alapanyag gyártása", "2932 – Közúti jármű alkatrészeinek gyártása", "4941 – Közúti áruszállítás"):
+        g = agazat.besorol(_e(teaor))
+        assert [m["nev"] for m in g["minositesek"]] == ["EcoVadis-minősítés"], teaor
+    assert agazat.besorol(_e("2016 – Műanyag-alapanyag gyártása"))["profil"] == "gyartas"
+    assert agazat.besorol(_e("1071 – Kenyér"))["minositesek"] == []
+
+
 def test_vevoi_kerdesek_es_teendok_a_cég_adataibol():
     g = agazat.besorol(_e("1071 – Kenyér", E03=400.0, E01=0, H01=10.0, P01=False, P06=True, G03=120.0))
     kesz = {k["mezo"]: k["kesz"] for k in g["vevoi_kerdesek"]}

@@ -167,6 +167,7 @@ def besorol(e: dict) -> dict | None:
         "fokusz": fokusz, "vevoi_kerdesek": kerdesek, "teendok": teendok[:4],
         "kesz_db": sum(1 for k in kerdesek if k["kesz"]),
         "energia_teendok": profil.get("energia_teendok", {}),
+        "minositesek": profil.get("minositesek", []),  # pl. EcoVadis: vevők által kért külső minősítés
         "megjegyzes": "A besorolás a cégadatokban megadott fő tevékenység TEÁOR-kódján alapul. Az ágazati profilok "
                       "a config/agazati_profilok.json fájlban szerkeszthetők. Tájékoztató jellegű, nem szakértői tanácsadás.",
     }
