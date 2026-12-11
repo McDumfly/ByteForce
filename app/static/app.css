@@ -352,3 +352,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .25); backdrop-filter: blur(6px); -
 .skala-cimke { display: flex; justify-content: space-between; font-size: 12px; color: var(--halv); }
 .betolt { color: var(--halk); font-size: 15px; padding: 18px 20px; }
 .gomb > .csak-szeles { margin-left: -8px; }
+
+/* letöltés előtti figyelmeztetés a mintától eltérő mezőkre */
+.elteres-kartya { margin-top: 28px; border-left: 4px solid #ff9500; }
+.elteres-kartya h3 { display: flex; align-items: center; gap: 10px; }
+.elteres-kartya.kesz { border-left-color: #34c759; }
+.elteres-lista { margin: 10px 0 0; padding-left: 20px; font-size: 15px; }
+.elteres-lista li { margin-top: 3px; }

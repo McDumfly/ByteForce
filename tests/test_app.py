@@ -230,6 +230,20 @@ def test_referencia_elteres_mintaertekkel_de_nem_veszi_at(kliens):
     assert kliens.get(f"/api/export/json?sid={sid}").json()["ertekek"]["V01"] == 740
 
 
+def test_elteres_jelzes_letoltes_elott_de_nem_tilt(kliens):
+    """A letöltési lépés a jóváhagyás és a fájlok előtt jelzi a mintától eltérő mezőket; a letöltés közben elérhető marad."""
+    html = kliens.get("/").text
+    lepes4 = html[html.index('id="lepes-4"'):]
+    assert lepes4.index('id="elteres-figyelmeztetes"') < lepes4.index('id="jovahagyas"') < lepes4.index('id="letoltes-gep"')
+    js = (Path(__file__).resolve().parents[1] / "app" / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function rajzElteresFigyelmeztetes" in js and 'A.szuro = "minta"' in js
+    sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]}).json()["sid"]
+    e = kliens.post("/api/feldolgozas", json={"sid": sid}).json()
+    assert e["referencia"]["elteresek"]  # megválaszolatlan kérdés miatt eltér
+    r = kliens.get(f"/api/export/json?sid={sid}")
+    assert r.status_code == 200 and r.json()["ertekek"]
+
+
 def test_referencia_csak_azonos_cegre_es_formatumra(tmp_path, monkeypatch):
     from app import config, referencia
     (tmp_path / "04_Masik_referencia.json").write_text(

@@ -149,6 +149,11 @@ function mezoDb(a) { return (A.eredmeny?.mezok || []).filter((m) => m.allapot ==
 function keszultseg() { const m = A.eredmeny?.mezok || []; return m.length ? Math.round(100 * m.filter((x) => x.ertek !== null && x.ertek !== undefined).length / m.length) : 0; }
 const atnezve = () => !!(A.sid && olvas(`esg_atnezve_${A.sid}`));
 const letoltve = () => !!(A.sid && olvas(`esg_letoltve_${A.sid}`));
+// Mintától eltérő mezők (csak ha van érvényes fejlesztési referencia). Az átnézést a darabszámmal együtt
+// jegyezzük meg: ha egy javítás után más lesz a szám, a figyelmeztetés újra megjelenik.
+const elteresDb = () => (A.eredmeny?.referencia?.elteresek || []).length;
+const elteresAtnezve = () => !!(A.sid && olvas(`esg_elteres_atnezve_${A.sid}`) === String(elteresDb()));
+function elteresekEllenorzese() { A.szuro = "minta"; ugras(3); setTimeout(() => villantat($("#szurok")), 400); }
 
 function teendok() {
   const e = A.eredmeny; if (!e) return [];
@@ -161,6 +166,7 @@ function teendok() {
   if (nyitott.length) t.push({ szin: "piros", cim: `${nyitott.length} kérdés vár válaszra`, al: "Kb. 10 másodperc kérdésenként", akcio: () => { ugras(2); kerdesUgras(nyitott[0].id); } });
   if (hiany.length) t.push({ szin: "piros", cim: `${hiany.length} adat hiányzik`, al: hiany.slice(0, 2).map((m) => m.megnevezes).join(", ") + (hiany.length > 2 ? "…" : ""), akcio: () => { A.szuro = "kerdes"; ugras(3); setTimeout(() => villantat($(`#sor-${hiany[0].id}`)), 400); } });
   if (an.length && !atnezve()) t.push({ szin: "sarga", cim: `${an.length} dolgot nézzen meg`, al: an[0].leiras, akcio: () => { A.szuro = "figy"; ugras(3); setTimeout(() => villantat($("#temak .lista")), 400); } });
+  if (elteresDb() && !elteresAtnezve()) t.push({ szin: "sarga", cim: `${elteresDb()} mező eltér a mintától`, al: "Nézze meg letöltés előtt – a beadandó JSON-ba a számolt érték kerül", akcio: elteresekEllenorzese });
   if (!e.jovahagyas) t.push({ szin: "szurke", cim: "Jóváhagyás", al: "A nevével igazolja, hogy átnézte", akcio: () => { ugras(4); setTimeout(() => { const n = $("#j-nev"); if (n) { villantat($("#jovahagyas .jovahagy")); n.focus({ preventScroll: true }); } }, 400); } });
   else if (!letoltve()) t.push({ szin: "szurke", cim: "Jelentés letöltése", al: "PDF, kérdőív, gépi formátum", akcio: () => { ugras(4); setTimeout(() => villantat($("#letoltes-fo")), 400); } });
   return t;
@@ -616,6 +622,32 @@ function javaslatLap(j) {
 }
 
 // ---------------------------------------------------------------- 4. jóváhagyás, letöltés
+// Letöltés előtt: ha a számolt értékek eltérnek a fejlesztési referenciától, látszódjon a darabszám és az
+// ellenőrzés útja. A letöltést nem tiltjuk (az eltérés nem bizonyít hibát), de átnézés nélkül nem marad csendben.
+function rajzElteresFigyelmeztetes() {
+  const hely = $("#elteres-figyelmeztetes"), ref = A.eredmeny.referencia, db = elteresDb();
+  if (!ref || !db) { hely.innerHTML = ""; return; }
+  const mezok = A.eredmeny.mezok || [];
+  const sorok = ref.elteresek.slice(0, 4).map((x) => {
+    const m = mezok.find((f) => f.id === x.id) || { id: x.id, megnevezes: x.id };
+    // hiányzó mezőnél a beadandóba az alapérték kerül (igen/nem kérdésnél „nem”) – ezt kimondjuk
+    const sajat = m.ertek == null ? `hiányzik, a beadandóban: ${mintaSz(m, x.ertek)}` : mintaSz(m, x.ertek);
+    return `<li>${esc(m.megnevezes)}: ${x.osszevetheto ? `${esc(sajat)} <span class="halk">(minta: ${esc(mintaSz(m, x.minta))})</span>` : `<span class="halk">a mintában nincs érvényes érték</span>`}</li>`;
+  }).join("") + (db > 4 ? `<li class="halk">és további ${db - 4} mező</li>` : "");
+  if (elteresAtnezve()) {
+    hely.innerHTML = `<div class="kartya elteres-kartya kesz"><p style="margin:0"><b style="color:var(--tinta)">${db} mintától eltérő mező átnézve.</b> A számolt értékek kerülnek a letöltésekbe.
+      <button type="button" class="szoveg-gomb" id="elt-ujra">Újra megnézem</button></p></div>`;
+    $("#elt-ujra").addEventListener("click", elteresekEllenorzese);
+    return;
+  }
+  hely.innerHTML = `<div class="kartya elteres-kartya" role="status"><h3><span class="pont-jel p-sarga"></span>${db} mező eltér a mintától</h3>
+    <p>Összevetés a fejlesztési referenciával (${ref.egyezik} / ${ref.osszes} mező egyezik, ${huSzam(ref.pont, 2)} / 30 pont). A letöltésekbe a számolt érték kerül – nézze meg, mielőtt beadja.</p>
+    <ul class="elteres-lista">${sorok}</ul>
+    <div class="gombsor"><button type="button" class="gomb gomb-fo gomb-kicsi" id="elt-ellenoriz">Eltérők ellenőrzése</button>
+      <button type="button" class="gomb gomb-kicsi" id="elt-atnezve">Átnéztem, így töltöm le</button></div></div>`;
+  $("#elt-ellenoriz").addEventListener("click", elteresekEllenorzese);
+  $("#elt-atnezve").addEventListener("click", () => { tarol(`esg_elteres_atnezve_${A.sid}`, String(db)); rajz4(); lepesSav(); toast("Rendben, az eltéréseket átnézte."); });
+}
 const LET_FO = [["pdf", "/api/export/pdf", "Fenntarthatósági jelentés", "PDF · VSME", true], ["kerdoiv", "/api/export/kerdoiv?formatum=pdf", "Kitöltött beszállítói kérdőív", "PDF", true], ["kerdoiv-xlsx", "/api/export/kerdoiv?formatum=xlsx", "Kérdőív táblázatban", "Excel"]];
 const LET_GEP = [["json", "/api/export/json", "MKIK-ESG-2026", "JSON · a beadandó formátum"], ["csv", "/api/export/csv", "MKIK-ESG-2026", "CSV"], ["vsme", "/api/export/vsme_xlsx", "EFRAG VSME-sablon", "Excel · egyszerűsített"], ["xbrl", "/api/export/xbrl", "xBRL", "JSON · egyszerűsített"]];
 function rajz4() {
@@ -631,8 +663,10 @@ function rajz4() {
     if (await extraJson("/api/jovahagyas", { nev }, "Jóváhagyás")) { toast("Jóváhagyva."); hirdet("Jóváhagyva."); }
   });
   const jv = $("#j-vissza"); if (jv) jv.addEventListener("click", () => extraJson("/api/jovahagyas", { visszavon: true }, "Visszavonás", "Visszavonva."));
+  rajzElteresFigyelmeztetes();
   const s = encodeURIComponent(A.sid);
-  const sor = ([k, u, cim, al, terv]) => `<li><a class="sor" data-export="${k}" href="${u}${u.includes("?") ? "&" : "?"}sid=${s}" download><span class="sor-fo"><b>${esc(cim)}${terv && !j ? `<span class="cimke">tervezet</span>` : ""}</b><span class="halk">${esc(al)}</span></span>${ikon("down")}</a></li>`;
+  const eltCimke = (k) => (k === "json" || k === "csv") && elteresDb() ? `<span class="cimke">${elteresDb()} eltér a mintától</span>` : "";
+  const sor = ([k, u, cim, al, terv]) => `<li><a class="sor" data-export="${k}" href="${u}${u.includes("?") ? "&" : "?"}sid=${s}" download><span class="sor-fo"><b>${esc(cim)}${terv && !j ? `<span class="cimke">tervezet</span>` : ""}${eltCimke(k)}</b><span class="halk">${esc(al)}</span></span>${ikon("down")}</a></li>`;
   $("#letoltes-fo").innerHTML = LET_FO.map(sor).join("");
   $("#letoltes-gep").innerHTML = LET_GEP.map(sor).join("");
   $$("[data-export]").forEach((a) => a.addEventListener("click", () => { tarol(`esg_letoltve_${A.sid}`, "1"); toast("Letöltés indul."); setTimeout(lepesSav, 50); }));
