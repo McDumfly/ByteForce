@@ -16,7 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from . import config, dokumentumok, kimenet, motor, munkamenet, referencia
-from .munkamenet import HibasKeres
+from .munkamenet import HibasKeres, HibasValaszok
 
 log = logging.getLogger("esg.app")
 app = FastAPI(title="ESG-asszisztens KKV-knak", version="1.0")
@@ -29,6 +29,11 @@ MAX_FELTOLTES = 200 * 1024 * 1024  # 200 MB összesen
 @app.exception_handler(HibasKeres)
 async def _hibas_keres(_: Request, e: HibasKeres):
     return JSONResponse({"hiba": str(e)}, status_code=400)
+
+
+@app.exception_handler(HibasValaszok)
+async def _hibas_valaszok(_: Request, e: HibasValaszok):
+    return JSONResponse({"hiba": str(e), "mezok": e.mezok}, status_code=400)
 
 
 @app.exception_handler(Exception)
@@ -144,7 +149,7 @@ def feldolgozas(k: FeldolgozasKeres):
                              "Válassza ki, melyiket dolgozzuk fel, majd indítsa el a feldolgozást.")
     if k.valaszok is not None:
         a = munkamenet.allapot(k.sid)
-        a["valaszok"] = {**(a.get("valaszok") or {}), **k.valaszok}
+        a["valaszok"] = {**(a.get("valaszok") or {}), **munkamenet.valaszok_ertelmez(a, k.valaszok)}
         munkamenet.allapot_ment(k.sid, a)
     return _futtat(k.sid)
 
@@ -152,7 +157,7 @@ def feldolgozas(k: FeldolgozasKeres):
 @app.post("/api/valaszok")
 def valaszok(k: FeldolgozasKeres):
     a = munkamenet.allapot(k.sid)
-    tiszta = {kid: v for kid, v in (k.valaszok or {}).items() if v is not None and v != ""}
+    tiszta = munkamenet.valaszok_ertelmez(a, k.valaszok or {})  # érvénytelennél semmi nem mentődik
     a["valaszok"] = {**(a.get("valaszok") or {}), **tiszta}
     munkamenet.allapot_ment(k.sid, a)
     return _futtat(k.sid)

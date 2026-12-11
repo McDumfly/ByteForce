@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import re
 import shutil
 import uuid
@@ -17,6 +18,14 @@ _SID = re.compile(r"^[a-f0-9]{32}$")
 
 class HibasKeres(ValueError):
     """Felhasználónak szóló (magyar) hibaüzenet."""
+
+
+class HibasValaszok(HibasKeres):
+    """Egy vagy több hiánypótló válasz érvénytelen; a `mezok` kérdésenként adja a javítás módját."""
+
+    def __init__(self, mezok: dict[str, str]):
+        self.mezok = mezok
+        super().__init__(f"{len(mezok)} válasz javítandó: " + "; ".join(f"{k}: {v}" for k, v in mezok.items()))
 
 
 def uj() -> str:
@@ -214,7 +223,9 @@ def ertek_ertelmez(mezo: dict, nyers) -> object:
         try:
             szam = float(s)
         except ValueError as e:
-            raise HibasKeres(f"„{nyers}” nem szám. Példa: 12,5") from e
+            raise HibasKeres(f"„{nyers}” nem szám. Példa: {'12' if tipus == 'egesz' else '12,5'}") from e
+    if not math.isfinite(szam):
+        raise HibasKeres(f"„{nyers}” nem szám. Példa: {'12' if tipus == 'egesz' else '12,5'}")
     if szam < 0:
         raise HibasKeres("Az érték nem lehet negatív.")
     if tipus == "egesz":
@@ -222,6 +233,35 @@ def ertek_ertelmez(mezo: dict, nyers) -> object:
             raise HibasKeres("Ide egész számot írjon.")
         return int(szam)
     return szam
+
+
+_KERDES_TIPUS = {"igen_nem": "logikai", "egesz": "egesz", "szam": "szam"}
+
+
+def valaszok_ertelmez(a: dict, nyers: dict) -> dict:
+    """A hiánypótló válaszok ellenőrzése a kérdés típusa szerint (igen/nem, nemnegatív egész vagy szám).
+
+    Az üres válasz kimarad (nincs megválaszolva). Ha bármelyik érvénytelen, egyik sem kerül mentésre:
+    a HibasValaszok kérdésenként megmondja, mit kell javítani.
+    """
+    tipusok = {k["id"]: _KERDES_TIPUS.get(k.get("tipus"))
+               for k in ((a.get("eredmeny") or {}).get("kerdesek") or [])}
+    mezok = config.mezo_map()
+    out, hibak = {}, {}
+    for kid, v in (nyers or {}).items():
+        if v is None or (isinstance(v, str) and not v.strip()):
+            continue
+        tipus = tipusok.get(kid) or (mezok.get(kid) or {}).get("tipus")
+        if not tipus:
+            hibak[kid] = "Ehhez az azonosítóhoz nem tartozik kérdés."
+            continue
+        try:
+            out[kid] = ertek_ertelmez({"tipus": tipus}, v)
+        except HibasKeres as e:
+            hibak[kid] = str(e)
+    if hibak:
+        raise HibasValaszok(hibak)
+    return out
 
 
 def alkalmaz(eredmeny: dict | None, felulbiralasok: dict) -> dict | None:

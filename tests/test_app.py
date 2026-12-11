@@ -351,3 +351,30 @@ def test_egy_ceg_es_mintaceg_valasztas_nelkul_indul(kliens):
     r = kliens.post("/api/ceg", files=[("files", ("ceg.zip", _ceg_zip(), "application/zip"))]).json()
     assert len(r["cegek"]) == 1 and r["cegek"][0]["cegnev"] == "Kovászos Kenyér Kft."
     assert kliens.post("/api/feldolgozas", json={"sid": r["sid"]}).status_code == 200
+
+
+def test_ervenytelen_valasz_mezonkenti_hibaval_es_nem_mentodik(kliens):
+    sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]}).json()["sid"]
+    kliens.post("/api/feldolgozas", json={"sid": sid})
+    kliens.post("/api/valaszok", json={"sid": sid, "valaszok": {"T03": False}})
+    r = kliens.post("/api/valaszok", json={"sid": sid, "valaszok": {
+        "C01": 1.5, "C02": -5, "P01": "talán", "P02": "nan", "P03": True}})
+    assert r.status_code == 400
+    mezok = r.json()["mezok"]
+    assert set(mezok) == {"C01", "C02", "P01", "P02"}
+    assert "egész" in mezok["C01"] and "negatív" in mezok["C02"]
+    assert "4 válasz javítandó" in r.json()["hiba"]
+    from app import munkamenet
+    assert munkamenet.allapot(sid)["valaszok"] == {"T03": False}  # a jó P03 sem mentődött félig
+    r = kliens.post("/api/feldolgozas", json={"sid": sid, "valaszok": {"C02": "inf"}})
+    assert r.status_code == 400 and "C02" in r.json()["mezok"]
+
+
+def test_valasz_magyar_formatumban_es_ures_kimarad(kliens):
+    sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]}).json()["sid"]
+    kliens.post("/api/feldolgozas", json={"sid": sid})
+    e = kliens.post("/api/valaszok", json={"sid": sid, "valaszok": {
+        "C01": "2", "C02": "1 234,5", "P01": "igen", "P02": "", "T03": None}}).json()
+    from app import munkamenet
+    assert munkamenet.allapot(sid)["valaszok"] == {"C01": 2, "C02": 1234.5, "P01": True}
+    assert e["kimenet"]["ertekek"]["C01"] == 2

@@ -8,6 +8,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 - Megvalósítva: **2. Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json**: beágyazott ZIP-nél konkrét teendőt adó hibaüzenet, hiányzó cégadatoknál figyelmeztető sáv az érintett mezőkkel (`munkamenet.feltoltes_ellenoriz`).
 - Megvalósítva: **3. A feldolgozási jelzések vezessenek az érintett mutatókhoz**: a „Ezekre figyeljen” kártyákon az érintett mutatók gombjai (a sort megnyitják és kiemelik), a sorokban „⚠ Jelzés” visszahivatkozás (`kimenet.anomalia_mezok`).
 - Megvalósítva: **4. A vállalat feldolgozása induljon külön megerősítéssel**: feltöltés után a talált cég(ek) és a „Feldolgozás indítása” gomb; több cégnél kötelező választás (a szerver is megköveteli), a mintacég egy kattintás marad (`munkamenet.cegek`, `ceg_valaszt`).
+- Megvalósítva: **5. Az érvénytelen hiánypótló válasz javítható maradjon**: hibás válasznál nem indul újraszámolás, a beírt érték megmarad, a mező alatt a javítás módja, fölötte a javítandók száma; a szerver is típus szerint ellenőriz, és hibánál semmit nem ment (`munkamenet.valaszok_ertelmez`).
 
 Értékelési szempontok (súly): Várható hatás (30), Bizonyítékok erőssége (25), Megvalósíthatóság a megadott időlimiten belül (20), Ráfordítás arányossága (15), Kockázatok kezelhetősége (10).
 
@@ -57,7 +58,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 | 19 | [A feldolgozási összegzés mutassa meg minden fájl sorsát](#19) | 58 | 45 perc | codex-1 | döntésre vár |
 | 10 | [A szkennelt számlák PDF-ből is feldolgozhatók legyenek](#10) | 57 | 180 perc | codex-1 | döntésre vár |
 | 34 | [A részben olvasható üzemanyagkivonat mutassa meg a tranzakciók egyeztetési állapotát](#34) | 56 | 100 perc | codex-1 | döntésre vár |
-| 5 | [Az érvénytelen hiánypótló válasz javítható maradjon](#5) | 53 | 45 perc | codex-1 | döntésre vár |
+| 5 | [Az érvénytelen hiánypótló válasz javítható maradjon](#5) | 53 | 45 perc | codex-1 | megvalósítva |
 | 22 | [A vállalatváltás őrizze meg a hiánypótlási piszkozatokat](#22) | 51 | 35 perc | codex-1 | döntésre vár |
 | 30 | [Az ismeretlen üzemanyag-tételek kapjanak ellenőrizhető jelzést](#30) | 51 | 45 perc | codex-1 | döntésre vár |
 
@@ -158,7 +159,7 @@ A javaslat fő állítása, hogy a ZIP-betöltés és a vállalatválasztás aut
 <a id="5"></a>
 ### 5. Az érvénytelen hiánypótló válasz javítható maradjon
 
-Pont: **53** · Szerző: codex-1 · Becsült idő: 45 perc
+Pont: **53** · Szerző: codex-1 · Becsült idő: 45 perc · **Megvalósítva**
 
 **Probléma:** A versenycsomag feldolgozója hiányzó adatot próbál megadni a Hiánypótlás űrlapon. Ha például tört értéket ír egy egész számot váró mezőbe, az alkalmazás nem veszi fel az értéket a piszkozatba, de az „Alkalmazás” beküldése így is újrafuttatja a csomagot; az érvénytelen beírás eltűnhet, és nem világos, miért maradt hiányos az adat.
 

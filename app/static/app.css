@@ -32,3 +32,4 @@
 .allapot-elteres { background: #ffedd5; color: #9a3412; }
 .minta-sor { white-space: normal; line-height: 1.25; font-size: .8rem; font-weight: 600; color: #9a3412; margin-top: .15rem; }
 .kiemelt { outline: 3px solid #f59e0b; outline-offset: -3px; background: #fffbeb; transition: background .3s; }
+.valasz-hiba { margin-top: .4rem; color: #b91c1c; font-weight: 600; font-size: .95rem; }

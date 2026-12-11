@@ -1,7 +1,7 @@
 // ESG-asszisztens – egyoldalas felület (vanilla JS)
 "use strict";
 
-const A = { sid: null, eredmeny: null, meta: null, lepes: 1, valaszok: {}, nyitott: new Set(), csakElteres: false };
+const A = { sid: null, eredmeny: null, meta: null, lepes: 1, valaszok: {}, nyers: {}, valaszHibak: {}, nyitott: new Set(), csakElteres: false };
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -30,7 +30,11 @@ async function api(url, opciok = {}) {
   const r = await fetch(url, opciok);
   let adat = null;
   try { adat = await r.json(); } catch { /* nem JSON */ }
-  if (!r.ok) throw new Error((adat && adat.hiba) || `A szerver hibát jelzett (${r.status}).`);
+  if (!r.ok) {
+    const e = new Error((adat && adat.hiba) || `A szerver hibát jelzett (${r.status}).`);
+    if (adat && adat.mezok) e.mezok = adat.mezok;
+    throw e;
+  }
   return adat;
 }
 const postJson = (url, body) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -106,7 +110,7 @@ async function feltoltesKuldes(fd, szoveg, azonnal = false) {
     tolt(true, szoveg);
     const r = await api("/api/ceg", { method: "POST", body: fd });
     A.sid = r.sid; tarol("esg_sid", r.sid);
-    A.eredmeny = null; A.valaszok = {}; A.nyitott.clear(); A.csakElteres = false;
+    A.eredmeny = null; A.valaszok = {}; A.nyers = {}; A.valaszHibak = {}; A.nyitott.clear(); A.csakElteres = false;
     frissit();
     if (azonnal) { $("#feltoltott").classList.add("hidden"); tolt(false); await feldolgozasInditas(r.cegek.length === 1 ? r.cegek[0] : null); return; }
     rajzolMegerosites(r);
@@ -177,9 +181,28 @@ function feltoltesBeallit() {
 }
 
 // ---------------------------------------------------------------- 2. kérdések
+// Számválasz ellenőrzése ugyanazzal a szabállyal, mint a szerveren (munkamenet.ertek_ertelmez).
+function szamValasz(szoveg, tipus) {
+  const s = String(szoveg ?? "").trim().replace(/[\s ]/g, "").replace(",", ".");
+  if (s === "") return { ures: true };
+  const pelda = tipus === "egesz" ? "12" : "12,5";
+  if (!/^-?\d+(\.\d+)?$/.test(s)) return { hiba: `„${szoveg}” nem szám. Példa: ${pelda}` };
+  const n = Number(s);
+  if (n < 0) return { hiba: "Az érték nem lehet negatív." };
+  if (tipus === "egesz" && !Number.isInteger(n)) return { hiba: "Ide egész számot írjon (pl. 0, 1, 2)." };
+  return { ertek: n };
+}
+function valaszHibakFrissit() {
+  const db = Object.keys(A.valaszHibak).length;
+  const hely = $("#valasz-osszegzes");
+  hely.classList.toggle("hidden", !db);
+  hely.textContent = db ? `${db} válasz javítandó – a megjelölt mezőket javítsa, utána továbbléphet.` : "";
+}
+
 function rajzolKerdesek() {
   const kerdesek = A.eredmeny.kerdesek || [];
   const hely = $("#kerdesek");
+  valaszHibakFrissit();
   if (!kerdesek.length) { hely.innerHTML = `<div class="p-5 bg-white rounded-2xl border">Minden adatot megtaláltunk a dokumentumokban, nincs kérdésünk. 🎉</div>`; return; }
   hely.innerHTML = kerdesek.map((k, i) => {
     const v = k.id in A.valaszok ? A.valaszok[k.id] : k.valasz;
@@ -189,11 +212,14 @@ function rajzolKerdesek() {
         <button type="button" class="igen-nem ${v === true ? "valasztott-igen" : ""}" data-k="${esc(k.id)}" data-v="igen">Igen</button>
         <button type="button" class="igen-nem ${v === false ? "valasztott-nem" : ""}" data-k="${esc(k.id)}" data-v="nem">Nem</button></div>`;
     } else {
+      const beirt = k.id in A.nyers ? A.nyers[k.id] : (v ?? "");
       bevitel = `<div class="flex items-center gap-3 mt-3">
-        <input type="text" inputmode="${k.tipus === "egesz" ? "numeric" : "decimal"}" data-szam="${esc(k.id)}" value="${v ?? ""}"
-          class="text-xl w-48 border-2 border-slate-300 rounded-xl px-3 py-2" placeholder="pl. 0">
+        <input type="text" inputmode="${k.tipus === "egesz" ? "numeric" : "decimal"}" data-szam="${esc(k.id)}" data-tipus="${esc(k.tipus)}" value="${esc(beirt)}"
+          aria-describedby="valasz-hiba-${esc(k.id)}" ${A.valaszHibak[k.id] ? 'aria-invalid="true"' : ""}
+          class="text-xl w-48 border-2 ${A.valaszHibak[k.id] ? "border-red-500 bg-red-50" : "border-slate-300"} rounded-xl px-3 py-2" placeholder="pl. 0">
         <span class="text-lg text-slate-600">${esc(k.mertekegyseg || "")}</span></div>`;
     }
+    bevitel += `<p id="valasz-hiba-${esc(k.id)}" class="valasz-hiba ${A.valaszHibak[k.id] ? "" : "hidden"}">${esc(A.valaszHibak[k.id] || "")}</p>`;
     const mezok = (k.mezok || []).map((id) => {
       const m = A.eredmeny.mezok.find((x) => x.id === id);
       return m ? `${esc(id)} ${esc(m.megnevezes)}` : esc(id);
@@ -206,29 +232,57 @@ function rajzolKerdesek() {
   }).join("");
   hely.querySelectorAll(".igen-nem").forEach((b) => b.addEventListener("click", () => {
     A.valaszok[b.dataset.k] = b.dataset.v === "igen";
+    delete A.valaszHibak[b.dataset.k];
     rajzolKerdesek();
   }));
   hely.querySelectorAll("[data-szam]").forEach((inp) => inp.addEventListener("input", () => {
-    const s = inp.value.trim().replace(/\s/g, "").replace(",", ".");
-    if (s === "") delete A.valaszok[inp.dataset.szam]; else A.valaszok[inp.dataset.szam] = Number(s);
+    const id = inp.dataset.szam;
+    A.nyers[id] = inp.value;
+    const e = szamValasz(inp.value, inp.dataset.tipus);
+    if (e.ertek !== undefined) A.valaszok[id] = e.ertek; else delete A.valaszok[id];
+    // a már megjelölt hiba gépelés közben eltűnik, ha a beírás jó lett
+    if (A.valaszHibak[id] && !e.hiba) {
+      delete A.valaszHibak[id];
+      inp.classList.remove("border-red-500", "bg-red-50"); inp.classList.add("border-slate-300");
+      inp.removeAttribute("aria-invalid");
+      $(`#valasz-hiba-${id}`).classList.add("hidden");
+      valaszHibakFrissit();
+    }
   }));
+}
+
+function valaszHibakMutat(hibak) {
+  A.valaszHibak = hibak;
+  rajzolKerdesek();
+  const elso = document.querySelector('#kerdesek [aria-invalid="true"]') || $(`#valasz-hiba-${Object.keys(hibak)[0]}`);
+  if (elso) { elso.scrollIntoView({ behavior: "smooth", block: "center" }); if (elso.focus) elso.focus({ preventScroll: true }); }
 }
 
 async function valaszokKuld() {
   hiba(null);
   const kerdesek = A.eredmeny.kerdesek || [];
-  // a számmezőket beküldéskor is kiolvassuk (ne csak az input eseményre hagyatkozzunk)
+  // a számmezőket beküldéskor is ellenőrizzük; hibás beírásnál nem indul újraszámolás
+  const hibak = {};
   document.querySelectorAll("#kerdesek [data-szam]").forEach((inp) => {
-    const s = inp.value.trim().replace(/\s/g, "").replace(",", ".");
-    if (s !== "" && !Number.isNaN(Number(s))) A.valaszok[inp.dataset.szam] = Number(s);
+    const id = inp.dataset.szam;
+    A.nyers[id] = inp.value;
+    const e = szamValasz(inp.value, inp.dataset.tipus);
+    if (e.hiba) { hibak[id] = e.hiba; delete A.valaszok[id]; } else if (e.ertek !== undefined) A.valaszok[id] = e.ertek;
+    else delete A.valaszok[id];
   });
+  if (Object.keys(hibak).length) return valaszHibakMutat(hibak);
+  A.valaszHibak = {}; valaszHibakFrissit();
   const hianyzo = kerdesek.filter((k) => !(k.id in A.valaszok) && (k.valasz === null || k.valasz === undefined));
   if (hianyzo.length && !confirm(`${hianyzo.length} kérdésre még nem válaszolt. Ezek a mezők üresen maradnak. Továbblép?`)) return;
   try {
     tolt(true, "Válaszok mentése, újraszámolás…");
     A.eredmeny = await postJson("/api/valaszok", { sid: A.sid, valaszok: A.valaszok });
+    A.nyers = {};
     frissit(); ugras(3);
-  } catch (e) { hiba(e.message); } finally { tolt(false); }
+  } catch (e) {
+    if (e.mezok) valaszHibakMutat(e.mezok);  // a szerver is ellenőriz – a hiba a mezőnél jelenik meg
+    hiba(e.message);
+  } finally { tolt(false); }
 }
 
 // ---------------------------------------------------------------- 3. ellenőrzés
