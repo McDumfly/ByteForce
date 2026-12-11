@@ -261,13 +261,14 @@ def test_api_megkulonbozteti_a_hianyzo_es_a_hibas_referenciat(kliens, kesz_ceg, 
     assert r.status_code == 200
     valasz = r.json()
     assert valasz["kimenet"] == eredeti["kimenet"]
+    assert valasz["referencia"] is None
+    jelzes = valasz["referencia_hiba"]
     if ok is None:
-        assert valasz["referencia"] is None
+        assert jelzes is None
     else:
-        ref = valasz["referencia"]
-        assert set(ref) == {"fajl", "hiba"}
-        assert ref["fajl"] == fajlnev
-        assert ok in ref["hiba"]
+        assert set(jelzes) == {"fajl", "hiba"}
+        assert jelzes["fajl"] == fajlnev
+        assert ok in jelzes["hiba"]
 
 
 def test_a_kesobbi_ervenyes_referencia_hasznalhato(kliens, kesz_ceg, tmp_path, monkeypatch):
@@ -281,6 +282,7 @@ def test_a_kesobbi_ervenyes_referencia_hasznalhato(kliens, kesz_ceg, tmp_path, m
     r = kliens.get("/api/eredmeny", params={"sid": sid})
     assert r.status_code == 200
     assert r.json()["referencia"] == eredeti["referencia"]
+    assert r.json()["referencia_hiba"] is None
 
 
 def test_referencia_ervenytelen_mintaertek():
@@ -295,3 +297,46 @@ def test_demo_eredmenynel_nincs_referencia_osszevetes():
     from app.motor import demo_eredmeny
     from app.referencia import osszevet
     assert osszevet(demo_eredmeny(str(CSOMAG / "mintacegek" / CEGEK["01"]), {})) is None
+
+
+def _ceg_zip(atnevez: str | None = None, kihagy: bool = False) -> bytes:
+    forras = CSOMAG / "mintacegek" / CEGEK["01"]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for p in forras.rglob("*"):
+            if not p.is_file() or p.name == "tulajdonosi_valaszok.md":
+                continue
+            rel = p.relative_to(forras)
+            if p.name == "00_cegadatok.json":
+                if kihagy:
+                    continue
+                rel = rel.with_name(atnevez or p.name)
+            z.write(p, f"{CEGEK['01']}/{rel.as_posix()}")
+    return buf.getvalue()
+
+
+def test_beagyazott_zip_konkret_teendovel(kliens):
+    kulso = io.BytesIO()
+    with zipfile.ZipFile(kulso, "w") as z:
+        z.writestr("csomag/ceg.zip", _ceg_zip())
+    r = kliens.post("/api/ceg", files=[("files", ("kulso.zip", kulso.getvalue(), "application/zip"))])
+    assert r.status_code == 400
+    hiba = r.json()["hiba"]
+    assert "csomag/ceg.zip" in hiba and "Csomagolja ki" in hiba and "00_cegadatok.json" in hiba
+
+
+def test_hianyzo_cegadatok_figyelmeztet(kliens):
+    r = kliens.post("/api/ceg", files=[("files", ("ceg.zip", _ceg_zip(kihagy=True), "application/zip"))])
+    assert r.status_code == 200, r.text
+    figy = r.json()["figyelmeztetesek"]
+    assert len(figy) == 1 and "00_cegadatok.json" in figy[0]
+    assert "szamlak" in figy[0] and "G04" in figy[0] and "T01" in figy[0]
+    e = kliens.post("/api/feldolgozas", json={"sid": r.json()["sid"]}).json()
+    assert e["feltoltes_figyelmeztetesek"] == figy
+
+
+def test_atnevezett_cegadatok_es_mintaceg_nem_figyelmeztet(kliens):
+    r = kliens.post("/api/ceg", files=[("files", ("ceg.zip", _ceg_zip(atnevez="cegadatok (1).json"), "application/zip"))])
+    assert r.status_code == 200 and r.json()["figyelmeztetesek"] == []
+    r = kliens.post("/api/ceg", data={"mintaceg": CEGEK["02"]})
+    assert r.json()["figyelmeztetesek"] == []

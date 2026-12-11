@@ -234,14 +234,15 @@ function kerdesbolJon(id) {
 
 function rajzolReferencia() {
   const ref = A.eredmeny.referencia;
+  const jelzes = A.eredmeny.referencia_hiba;
   const hely = $("#referencia");
-  hely.classList.toggle("hidden", !ref);
-  if (!ref || ref.hiba) {
+  hely.classList.toggle("hidden", !ref && !jelzes);
+  if (!ref) {
     A.csakElteres = false;
-    hely.innerHTML = ref ? `<div role="status">
+    hely.innerHTML = jelzes ? `<div role="status">
       <p class="font-semibold text-amber-900">Összevetés a mintával nem végezhető el</p>
-      <p class="mt-1 text-sm text-slate-700">${esc(ref.hiba)}</p>
-      <p class="text-sm text-slate-700">Ellenőrizze a fejlesztési referenciák mappájában a(z) ${esc(ref.fajl)} fájlt, majd javítás után dolgozza fel újra a céget.</p>
+      <p class="mt-1 text-sm text-slate-700">${esc(jelzes.hiba)}</p>
+      <p class="text-sm text-slate-700">Ellenőrizze a <code>fejlesztesi_referencia</code> mappában a(z) ${esc(jelzes.fajl)} fájlt, majd javítás után dolgozza fel újra a céget.</p>
     </div>` : "";
     return;
   }
@@ -406,6 +407,11 @@ function rajzolLetoltes() {
 // ---------------------------------------------------------------- indulás
 function frissit() {
   $("#demo").classList.toggle("hidden", !(A.eredmeny && A.eredmeny._demo));
+  const figy = (A.eredmeny && A.eredmeny.feltoltes_figyelmeztetesek) || [];
+  $("#feltoltes-figyelem").classList.toggle("hidden", !figy.length);
+  $("#feltoltes-figyelem").innerHTML = figy.map((f) => `<p>⚠ <b>Hiányos feltöltés:</b> ${esc(f)}</p>`).join("")
+    + (figy.length ? `<button type="button" data-ugras="1" class="gomb gomb-masodlagos gomb-kicsi mt-2">Új feltöltés</button>` : "");
+  $("#feltoltes-figyelem").querySelectorAll("[data-ugras]").forEach((b) => b.addEventListener("click", () => ugras(1)));
   aiChip();
   document.querySelectorAll("#lepesek .lepes").forEach((b) => { b.disabled = !lepesElerheto(Number(b.dataset.lepes)); });
 }

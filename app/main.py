@@ -97,7 +97,12 @@ async def ceg_feltoltes(
     lista = munkamenet.fajl_lista(sid)
     if not lista:
         raise HibasKeres("A feltöltésben nem találtunk feldolgozható fájlt.")
-    return {"sid": sid, "fajlok": lista, "ceg_mappa": munkamenet.ceg_mappa(sid).name}
+    figyelmeztetesek = munkamenet.feltoltes_ellenoriz(sid)
+    a = munkamenet.allapot(sid)
+    a["figyelmeztetesek"] = figyelmeztetesek
+    munkamenet.allapot_ment(sid, a)
+    return {"sid": sid, "fajlok": lista, "ceg_mappa": munkamenet.ceg_mappa(sid).name,
+            "figyelmeztetesek": figyelmeztetesek}
 
 
 # --------------------------------------------------------------------------
@@ -134,7 +139,12 @@ def _valasz(sid: str, a: dict) -> dict:
             k["valasz"] = a["valaszok"][k["id"]]
     e["sid"] = sid
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
-    e["referencia"] = referencia.osszevet(e)
+    ref = referencia.osszevet(e)
+    if ref and "hiba" in ref:
+        e.update(referencia=None, referencia_hiba=ref)
+    else:
+        e.update(referencia=ref, referencia_hiba=None)
+    e["feltoltes_figyelmeztetesek"] = a.get("figyelmeztetesek") or []
     e["ai_beallitas"] = config.ai_beallitas()
     return e
 

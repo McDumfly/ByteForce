@@ -104,6 +104,40 @@ def ceg_mappa(sid: str) -> Path:
     return gyoker
 
 
+CEGADAT = "00_cegadatok.json"
+# A cégadatok nélkül nem számolható vagy kérdésként bekért mezők (a motor _cegadatok szerint).
+CEGADAT_MEZOK = ("G04", "T01", "T02")
+
+
+def feltoltes_ellenoriz(sid: str) -> list[str]:
+    """Feltöltés után: beágyazott ZIP-nél konkrét teendővel megáll, hiányzó cégadatoknál figyelmeztet.
+
+    A motor minden „cegadat” nevű JSON-t elfogad, ezért csak akkor szólunk, ha ilyen egyáltalán nincs.
+    """
+    gyoker = mappa(sid) / "ceg"
+    if any("cegadat" in p.name.lower() for p in gyoker.rglob("*.json")):
+        return []
+    zipek = sorted(p.relative_to(gyoker).as_posix() for p in gyoker.rglob("*")
+                   if p.is_file() and p.suffix.lower() == ".zip")
+    if zipek:
+        nevek = ", ".join(zipek[:3]) + (f" és még {len(zipek) - 3}" if len(zipek) > 3 else "")
+        raise HibasKeres(
+            f"A feltöltött ZIP-ben egy másik ZIP van ({nevek}), ennek a tartalmát nem dolgozzuk fel. "
+            f"Csomagolja ki, és a benne lévő cégmappát töltse fel (vagy azt csomagolja újra egyetlen ZIP-be). "
+            f"A cégmappában legyen ott a {CEGADAT}.")
+    mappak = sorted(p.name for p in ceg_mappa(sid).iterdir() if p.is_dir())
+    talalt = (f"A feltöltésben ezeket a mappákat találtuk: {', '.join(mappak[:3])}"
+              f"{f' és még {len(mappak) - 3}' if len(mappak) > 3 else ''}."
+              if mappak else "A feltöltésben nincs almappa, csak különálló fájlok.")
+    mezok = config.mezo_map()
+    erintett = ", ".join(f"{m} {mezok[m]['megnevezes']}" for m in CEGADAT_MEZOK if m in mezok)
+    return [
+        f"Nem találtuk a {CEGADAT} fájlt. {talalt} Enélkül hiányzik a cégnév, a nettó árbevétel és a telephely "
+        f"területe, ezért ezek a mezők üresek vagy hibásak lehetnek: {erintett}. Ha megvan a fájl, tegye a cég "
+        f"mappájába (a szamlak, hr, flotta mappák mellé), és töltse fel újra a teljes mappát."
+    ]
+
+
 def fajl_lista(sid: str) -> list[str]:
     g = ceg_mappa(sid)
     return sorted(p.relative_to(g).as_posix() for p in g.rglob("*") if p.is_file())
