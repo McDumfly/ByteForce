@@ -146,6 +146,7 @@ function lepesAllapotok() {
 function ugras(n) {
   if (!lepesElerheto(n)) return;
   A.lepes = n;
+  hiba(null);
   for (let i = 1; i <= 4; i++) $(`#lepes-${i}`).classList.toggle("hidden", i !== n);
   document.querySelectorAll("#lepesek .lepes").forEach((b) => {
     const i = Number(b.dataset.lepes);
