@@ -16,10 +16,7 @@
       <h1 class="text-xl font-bold text-emerald-800">ESG-asszisztens KKV-knak</h1>
       <p class="text-sm text-slate-600">VSME-jelentés és beszállítói kérdőív a cég saját dokumentumaiból</p>
     </div>
-    <div class="flex flex-wrap items-center gap-2">
-      <button id="tanacsado-gomb" class="gomb gomb-masodlagos gomb-kicsi" title="Az ezen a gépen feldolgozott cégek listája">Tanácsadói nézet</button>
-      <div id="ai-chip" class="chip chip-zold" title="Hová kerülnek az adatok?">AI-állapot betöltése…</div>
-    </div>
+    <div id="ai-chip" class="chip chip-zold" title="Hová kerülnek az adatok?">AI-állapot betöltése…</div>
   </div>
   <div class="bg-amber-100 border-t border-amber-200 text-amber-900 text-sm">
     <div class="max-w-6xl mx-auto px-4 py-2 flex gap-2 items-start">
@@ -41,8 +38,6 @@
     </ol>
     <div class="mt-3 h-3 bg-slate-200 rounded-full overflow-hidden"><div id="halado" class="h-3 bg-emerald-600 transition-all" style="width:25%"></div></div>
   </nav>
-
-  <section id="tanacsado" class="hidden mb-6 p-5 rounded-2xl bg-slate-100 border border-slate-300"></section>
 
   <div id="hiba" class="hidden mb-4 p-4 rounded-xl bg-red-50 border border-red-300 text-red-900"></div>
   <div id="demo" class="hidden mb-4 p-3 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 text-sm">
@@ -95,7 +90,6 @@
       <summary class="cursor-pointer font-semibold">Feldolgozott dokumentumok</summary>
       <ul id="doklista" class="mt-3 text-sm space-y-1"></ul>
     </details>
-    <div id="bonusz-3"></div>
     <div class="mt-6"><button data-ugras="4" class="gomb gomb-fo">Minden rendben, tovább a letöltéshez →</button></div>
   </section>
 
@@ -103,7 +97,6 @@
   <section id="lepes-4" class="panel hidden">
     <h2 class="text-2xl font-bold mb-1">4. Töltse le az eredményt</h2>
     <p class="text-slate-600 mb-5">Mielőtt továbbküldi, nézze át még egyszer. Minden fájlban szerepel, honnan származik az adat.</p>
-    <div id="jovahagyas" class="mb-5"></div>
     <div class="grid sm:grid-cols-2 gap-4">
       <a data-export="pdf" class="letolt"><span class="text-3xl">📄</span><span><b>Fenntarthatósági jelentés (PDF)</b><br><span class="text-sm text-slate-600">VSME alapmodul, forrásokkal és számítással</span></span></a>
       <a data-export="kerdoiv" class="letolt"><span class="text-3xl">📝</span><span><b>Kitöltött beszállítói kérdőív (PDF)</b><br><span class="text-sm text-slate-600">a megrendelőnek, partnernek, banknak</span></span></a>
@@ -111,13 +104,12 @@
       <a data-export="json" class="letolt"><span class="text-3xl">💾</span><span><b>Gépi formátum (JSON)</b><br><span class="text-sm text-slate-600">MKIK-ESG-2026, feltöltéshez</span></span></a>
       <a data-export="csv" class="letolt"><span class="text-3xl">🧾</span><span><b>Gépi formátum (CSV)</b><br><span class="text-sm text-slate-600">MKIK-ESG-2026, pontosvesszővel tagolt</span></span></a>
     </div>
-    <div id="bonusz-4"></div>
     <h3 class="text-xl font-bold mt-8 mb-3">A kitöltött kérdőív előnézete</h3>
     <div class="overflow-x-auto bg-white rounded-2xl border border-slate-200">
       <table class="w-full text-sm"><thead class="bg-slate-100 text-left"><tr><th class="p-2">Kód</th><th class="p-2">Kérdés</th><th class="p-2">Válasz</th><th class="p-2">Forrás</th></tr></thead>
       <tbody id="kerdoiv-elonezet"></tbody></table>
     </div>
-    <p class="text-sm text-slate-500 mt-2">Kérdőívsablon: <span id="sablon-nev"></span> (a <code>KERDOIV_SABLON</code> beállítással vagy fent, saját JSON feltöltésével cserélhető).</p>
+    <p class="text-sm text-slate-500 mt-2">Kérdőívsablon: <span id="sablon-nev"></span> (a <code>KERDOIV_SABLON</code> beállítással cserélhető).</p>
   </section>
 </main>
 
@@ -130,6 +122,5 @@
 </div>
 
 <script src="/static/app.js"></script>
-<script src="/static/bonusz.js"></script>
 </body>
 </html>

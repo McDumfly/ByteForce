@@ -25,7 +25,7 @@ async function bPost(url, body, szoveg) {
 function bFajlGomb(felirat, accept, cb) {
   const id = "f" + Math.random().toString(36).slice(2);
   setTimeout(() => { const i = document.getElementById(id); if (i) i.addEventListener("change", () => i.files[0] && cb(i.files[0])); });
-  return `<label class="gomb gomb-masodlagos gomb-kicsi cursor-pointer">${esc(felirat)}<input id="${id}" type="file" accept="${accept}" class="hidden"></label>`;
+  return `<label class="gomb gomb-masod cursor-pointer">${esc(felirat)}<input id="${id}" type="file" accept="${accept}" class="hidden"></label>`;
 }
 
 // ---------------------------------------------------------------- 3. lépés: javaslatok, előző év, célok, NAV
@@ -59,7 +59,7 @@ function bonuszEllenorzes() {
   <div class="mt-6 p-5 rounded-2xl bg-white border border-slate-200">
     <h3 class="text-xl font-bold mb-2">Évről évre összehasonlítás és célok</h3>
     <div class="flex flex-wrap gap-2 mb-3">${bFajlGomb("Előző évi JSON feltöltése", ".json", (f) => bFeltolt("/api/elozo_ev", { file: f }, "Előző év beolvasása…"))}
-      <button id="b-elozo-demo" class="gomb gomb-masodlagos gomb-kicsi">FIKTÍV előző év betöltése (demó)</button></div>
+      <button id="b-elozo-demo" class="gomb gomb-masod">FIKTÍV előző év betöltése (demó)</button></div>
     ${tabla}
     <div class="mt-4"><b>Célok</b> (bekerülnek a PDF-be):
       <ul class="list-disc ml-5 my-2">${celok || "<li class='text-slate-500'>Még nincs cél.</li>"}</ul>
@@ -67,8 +67,8 @@ function bonuszEllenorzes() {
         <select id="b-cel-mezo" class="border rounded-lg px-2 py-2">${B_KULCS.map(([k, n]) => `<option value="${k}">${esc(n)} (${k})</option>`).join("")}</select>
         <input id="b-cel-szazalek" class="border rounded-lg px-2 py-2 w-24" value="-10" aria-label="változás %"> %-kal
         <input id="b-cel-ev" class="border rounded-lg px-2 py-2 w-24" value="2027" aria-label="cél év"> -ig (bázis: 2025)
-        <button id="b-cel-gomb" class="gomb gomb-masodlagos gomb-kicsi">Cél hozzáadása</button>
-        ${(e.celok || []).length ? `<button id="b-cel-torol" class="gomb gomb-masodlagos gomb-kicsi">Célok törlése</button>` : ""}</div></div>
+        <button id="b-cel-gomb" class="gomb gomb-masod">Cél hozzáadása</button>
+        ${(e.celok || []).length ? `<button id="b-cel-torol" class="gomb gomb-masod">Célok törlése</button>` : ""}</div></div>
   </div>
   <div class="mt-6 p-5 rounded-2xl bg-white border border-slate-200">
     <h3 class="text-xl font-bold mb-1">Beszerzési számlák a NAV Online Számlából</h3>
@@ -94,14 +94,14 @@ function bonuszLetoltes() {
   hely.innerHTML = j
     ? `<div class="p-5 rounded-2xl bg-emerald-50 border-2 border-emerald-400 flex flex-wrap gap-3 items-center justify-between">
         <div><b class="text-emerald-800">✔ Jóváhagyva:</b> ${esc(j.ido.replace("T", " "))} – ${esc(j.nev)}. A jelentésben ez szerepel.</div>
-        <button id="b-visszavon" class="gomb gomb-masodlagos gomb-kicsi">Jóváhagyás visszavonása</button></div>`
+        <button id="b-visszavon" class="gomb gomb-masod">Jóváhagyás visszavonása</button></div>`
     : `<div class="p-5 rounded-2xl bg-amber-50 border-2 border-amber-400">
         <p class="font-semibold text-lg">Jóváhagyás a letöltés előtt</p>
         <p class="text-slate-700 mb-3">Átnézte az értékeket (${kezi} kézzel módosított)? A jóváhagyás nélkül letöltött PDF-en ez áll: <b>„NINCS JÓVÁHAGYVA – tervezet”</b>.</p>
-        <div class="flex flex-wrap gap-2"><input id="b-nev" class="border rounded-lg px-3 py-2" placeholder="Jóváhagyó neve" value="${esc(olvas("esg_jovahagyo") || "")}">
+        <div class="flex flex-wrap gap-2"><input id="b-nev" class="border rounded-lg px-3 py-2" placeholder="Jóváhagyó neve" value="${esc(localStorage.getItem("esg_jovahagyo") || "")}">
         <button id="b-jovahagy" class="gomb gomb-fo">Jóváhagyom az értékeket</button></div></div>`;
   const g = $("#b-jovahagy");
-  if (g) g.addEventListener("click", () => { tarol("esg_jovahagyo", $("#b-nev").value); bPost("/api/jovahagyas", { nev: $("#b-nev").value }, "Jóváhagyás…"); });
+  if (g) g.addEventListener("click", () => { try { localStorage.setItem("esg_jovahagyo", $("#b-nev").value); } catch { /* */ } bPost("/api/jovahagyas", { nev: $("#b-nev").value }, "Jóváhagyás…"); });
   const v = $("#b-visszavon"); if (v) v.addEventListener("click", () => bPost("/api/jovahagyas", { visszavon: true }));
   document.querySelectorAll("[data-export]").forEach((a) => a.classList.toggle("opacity-60", !j));
   const x = $("#bonusz-4"); if (!x) return;
@@ -115,7 +115,7 @@ function bonuszLetoltes() {
       <b>Saját kérdőívsablon</b> – ha a partnere más kérdéseket kér: JSON <code>{"kerdesek":[{"id","kerdes","mezo","mertekegyseg"}]}</code>.
       Most használt: <b>${esc(e.kerdoiv_sablon_nev || (A.meta && A.meta.kerdoiv_sablon) || "alap")}</b>
       <div class="flex flex-wrap gap-2 mt-2">${bFajlGomb("Kérdőív-JSON feltöltése", ".json", (f) => bFeltolt("/api/kerdoiv_sablon", { file: f }, "Sablon betöltése…"))}
-      ${e.kerdoiv_sablon_nev ? `<button id="b-sablon-torol" class="gomb gomb-masodlagos gomb-kicsi">Vissza az alap sablonra</button>` : ""}</div></div>`;
+      ${e.kerdoiv_sablon_nev ? `<button id="b-sablon-torol" class="gomb gomb-masod">Vissza az alap sablonra</button>` : ""}</div></div>`;
   const st = $("#b-sablon-torol"); if (st) st.addEventListener("click", () => bFeltolt("/api/kerdoiv_sablon", { torles: "1" }));
 }
 
@@ -126,13 +126,13 @@ async function tanacsadoNezet() {
   try {
     const lista = await api("/api/ugyfelek");
     p.innerHTML = `<div class="flex justify-between items-center mb-3"><h2 class="text-2xl font-bold">Ügyfelek ezen a gépen</h2>
-      <button id="b-tan-bezar" class="gomb gomb-masodlagos gomb-kicsi">Bezárás</button></div>
+      <button id="b-tan-bezar" class="gomb gomb-masod">Bezárás</button></div>
       <p class="text-sm text-slate-600 mb-3">Csak ezen a számítógépen tárolt munkamenetek (a <code>munka/</code> mappában). Semmi nem kerül máshová.</p>
       <div class="overflow-x-auto bg-white rounded-2xl border border-slate-200"><table class="w-full text-sm"><thead class="bg-slate-100 text-left"><tr>
       <th class="p-2">Cég</th><th class="p-2">Dátum</th><th class="p-2">Készültség</th><th class="p-2">Nyitott kérdés</th><th class="p-2">Észrevétel</th><th class="p-2">Jóváhagyva</th><th class="p-2"></th></tr></thead><tbody>
       ${lista.map((u) => `<tr class="border-t border-slate-100"><td class="p-2 font-semibold">${esc(u.cegnev)}</td><td class="p-2">${esc(u.datum.replace("T", " "))}</td>
         <td class="p-2">${u.keszultseg} %</td><td class="p-2">${u.nyitott_kerdesek}</td><td class="p-2">${u.anomaliak}</td><td class="p-2">${u.jovahagyva ? "✔ " + esc(u.jovahagyva.replace("T", " ")) : "–"}</td>
-        <td class="p-2 whitespace-nowrap"><button class="gomb gomb-masodlagos gomb-kicsi" data-nyit="${u.sid}">Megnyitás</button> <button class="gomb gomb-masodlagos gomb-kicsi" data-torol="${u.sid}">Törlés</button></td></tr>`).join("") || `<tr><td class="p-2" colspan="7">Még nincs munkamenet.</td></tr>`}
+        <td class="p-2 whitespace-nowrap"><button class="gomb gomb-masod" data-nyit="${u.sid}">Megnyitás</button> <button class="gomb gomb-masod" data-torol="${u.sid}">Törlés</button></td></tr>`).join("") || `<tr><td class="p-2" colspan="7">Még nincs munkamenet.</td></tr>`}
       </tbody></table></div>`;
     p.classList.remove("hidden");
     $("#b-tan-bezar").addEventListener("click", () => p.classList.add("hidden"));
