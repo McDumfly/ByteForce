@@ -944,9 +944,39 @@ const LET_GEP = [
   ["json", "/api/export/json", "JSON", "ft-json", "MKIK-ESG-2026", "a beadandó gépi formátum"],
   ["csv", "/api/export/csv", "CSV", "ft-csv", "MKIK-ESG-2026", "pontosvesszővel tagolt"],
   ["vsme-efrag", "/api/export/vsme_efrag", "XLSX", "ft-xlsx", "EFRAG VS Excel 2.0.1", "előkitöltött hivatalos sablon"],
+  ["vsme-efrag-xbrl", "/api/export/vsme_efrag_xbrl", "HTML", "ft-json", "Hivatalos EFRAG Inline XBRL", "helyi konvertálással és ellenőrzéssel"],
   ["vsme", "/api/export/vsme_xlsx", "XLSX", "ft-xlsx", "EFRAG VSME-sablon", "egyszerűsített"],
   ["xbrl", "/api/export/xbrl", "XBRL", "ft-json", "xBRL", "JSON, egyszerűsített"],
 ];
+// A hivatalos EFRAG Inline XBRL helyben készül és ellenőrződik: hibánál üzenet, siker esetén fájl.
+async function efragXbrlLetoltes(ev) {
+  ev.preventDefault();
+  const link = ev.currentTarget;
+  if (link.dataset.pending) return;
+  link.dataset.pending = "1";
+  hiba(null);
+  tolt(true, "XBRL készítése és ellenőrzése…");
+  try {
+    const response = await fetch(link.href, { credentials: "same-origin" });
+    if (!response.ok) {
+      const adat = await response.json().catch(() => ({}));
+      throw new Error(adat.hiba || "A hivatalos XBRL-export sikertelen.");
+    }
+    if ((response.headers.get("Content-Type") || "").includes("json")) throw new Error("Az export nem adott letölthető XBRL-fájlt.");
+    const nev = /filename="([^"]+)"/i.exec(response.headers.get("Content-Disposition") || "")?.[1];
+    const url = URL.createObjectURL(await response.blob());
+    const a = document.createElement("a");
+    a.href = url; a.download = nev || "EFRAG-inline-xbrl.html";
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    toast("Letöltés indul.");
+  } catch (e) {
+    hiba(e.message);
+  } finally {
+    delete link.dataset.pending;
+    tolt(false);
+  }
+}
 function rajzolLetoltes() {
   const e = A.eredmeny, j = e.jovahagyas, s = encodeURIComponent(A.sid);
   rajzElteresFigyelmeztetes();
@@ -957,7 +987,10 @@ function rajzolLetoltes() {
     <span class="fajltipus ${ft}">${tipus}</span><span><span class="letolt-cim">${esc(cim)}</span>${cimke(k, terv)}<br><span class="halvany kicsi">${esc(al)}</span></span>${ikon("letolt")}</a>`;
   $("#letoltes-fo").innerHTML = LET_FO.map(sor).join("");
   $("#letoltes-gep").innerHTML = LET_GEP.map(sor).join("");
-  document.querySelectorAll("[data-export]").forEach((a) => a.addEventListener("click", () => { tarol(`esg_letoltve_${A.sid}`, "1"); toast("Letöltés indul."); }));
+  document.querySelectorAll("[data-export]").forEach((a) => a.addEventListener("click", (ev) => {
+    tarol(`esg_letoltve_${A.sid}`, "1");
+    if (a.dataset.export === "vsme-efrag-xbrl") efragXbrlLetoltes(ev); else toast("Letöltés indul.");
+  }));
   $("#kerdoiv-elonezet").innerHTML = (e.kerdoiv || []).map((q) => `<tr>
     <td class="mutato-azon">${esc(q.id)}</td><td>${esc(q.kerdes)}</td>
     <td class="mutato-ertek" style="font-size:.95rem">${esc(q.valasz)} ${q.valasz !== "nincs adat" && !["igen", "nem"].includes(q.valasz) ? esc(q.mertekegyseg || "") : ""}${q.kezi ? ` <span class="allapot allapot-kezi" title="Kézzel módosítva">${ikon("ceruza")}</span>` : ""}</td>
