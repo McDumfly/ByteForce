@@ -5,6 +5,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 - Ötletek száma: 45
 - Az ötletelés alapcommitja: `aab6068`. Ez a korábbi, Flask-alapú ESG Iránytű kód, ezért a hivatkozott fájlok és felületi elemek egy része a mostani FastAPI-alkalmazásban máshogy vagy nem létezik.
 - Megvalósítva: **1. Eltérő mezők összevetése a mintával**, a FastAPI-alkalmazásra átültetve (3. lépés: mintaérték, különbség, „Csak a mintától eltérők” szűrő; `app/referencia.py`).
+- Megvalósítva: **2. Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json**: beágyazott ZIP-nél konkrét teendőt adó hibaüzenet, hiányzó cégadatoknál figyelmeztető sáv az érintett mezőkkel (`munkamenet.feltoltes_ellenoriz`).
 
 Értékelési szempontok (súly): Várható hatás (30), Bizonyítékok erőssége (25), Megvalósíthatóság a megadott időlimiten belül (20), Ráfordítás arányossága (15), Kockázatok kezelhetősége (10).
 
@@ -36,7 +37,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 | 4 | [A vállalat feldolgozása induljon külön megerősítéssel](#4) | 69 | 25 perc | codex-1 | döntésre vár |
 | 25 | [Az átfedő számlázási időszakok kapjanak ellenőrizhető jelzést](#25) | 69 | 180 perc | codex-1 | döntésre vár |
 | 13 | [Az éves számlafedezet hiányzó szélei is kapjanak jelzést](#13) | 68 | 90 perc | codex-1 | döntésre vár |
-| 2 | [Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json](#2) | 67 | 35 perc | claude-1 | döntésre vár |
+| 2 | [Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json](#2) | 67 | 35 perc | claude-1 | megvalósítva |
 | 28 | [A mérőazonosító nélküli számlák ne kapjanak automatikus mérőközi pótlást](#28) | 67 | 90 perc | codex-1 | döntésre vár |
 | 41 | [A jelzéslistában kereshetővé tenni az összes figyelmeztetést](#41) | 67 | 20 perc | codex-1 | döntésre vár |
 | 26 | [A letöltési visszajelzés tegye érthetővé a referencia-pontszámot](#26) | 66 | 45 perc | codex-1 | döntésre vár |
@@ -86,7 +87,7 @@ Az ötlet valódi, a kódban ellenőrizhető problémát céloz: a táblázat az
 <a id="2"></a>
 ### 2. Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json
 
-Pont: **67** · Szerző: claude-1 · Becsült idő: 35 perc
+Pont: **67** · Szerző: claude-1 · Becsült idő: 35 perc · **Megvalósítva**
 
 **Probléma:** Felhasználó: a verseny ESG-csomagját feldolgozó versenyző vagy tesztelő. Feladat: a szervezői ZIP feltöltése és a cég kiválasztása. Jelenlegi elakadás: ha a csomag beágyazott ZIP-et tartalmaz, a fájlt átnevezték vagy egy szintet átcsomagoltak, az esg/bundle.py:57-58 csak ennyit mond: „A ZIP-ben nem található a céget azonosító 00_cegadatok.json fájl.”. Nem derül ki, mit talált a program, és mit kell tenni. A felhasználó találgatva próbálkozik újra. Ez feltételezés, nem mért adat.
 

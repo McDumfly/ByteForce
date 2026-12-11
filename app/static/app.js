@@ -383,6 +383,11 @@ function rajzolLetoltes() {
 // ---------------------------------------------------------------- indulás
 function frissit() {
   $("#demo").classList.toggle("hidden", !(A.eredmeny && A.eredmeny._demo));
+  const figy = (A.eredmeny && A.eredmeny.feltoltes_figyelmeztetesek) || [];
+  $("#feltoltes-figyelem").classList.toggle("hidden", !figy.length);
+  $("#feltoltes-figyelem").innerHTML = figy.map((f) => `<p>⚠ <b>Hiányos feltöltés:</b> ${esc(f)}</p>`).join("")
+    + (figy.length ? `<button type="button" data-ugras="1" class="gomb gomb-masodlagos gomb-kicsi mt-2">Új feltöltés</button>` : "");
+  $("#feltoltes-figyelem").querySelectorAll("[data-ugras]").forEach((b) => b.addEventListener("click", () => ugras(1)));
   aiChip();
   document.querySelectorAll("#lepesek .lepes").forEach((b) => { b.disabled = !lepesElerheto(Number(b.dataset.lepes)); });
 }
