@@ -18,7 +18,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 |---:|---|---:|---:|---|---|
 | 44 | [Ha a fejlesztési referencia létezik, de nem illik a céghez, a dashboard ne írja, hogy „Nincs referencia”](#44) | 86 | 40 perc | claude-1 | döntésre vár |
 | 32 | [A 32 MB-os feltöltési határ túllépésekor a felület előre jelezze a méretet, és a 413-as hiba ne általános újrapróbálást kérjen](#32) | 85 | 40 perc | claude-1 | döntésre vár |
-| 20 | [Figyelmeztetés, ha az üzemanyag-kivonat PDF egyes tételei csendben kimaradnak a számításból](#20) | 81 | 60 perc | claude-1 | döntésre vár |
+| 20 | [Figyelmeztetés, ha az üzemanyag-kivonat PDF egyes tételei csendben kimaradnak a számításból](#20) | 81 | 60 perc | claude-1 | megvalósítva |
 | 40 | [A G01/G02 forrásszöveg a repóban nem létező tényezőfájlt nevez meg](#40) | 78 | 20 perc | claude-1 | döntésre vár |
 | 12 | [Figyelmeztetés a nem azonosítható PDF/képfájlokra (ne tűnjenek el némán a számításból)](#12) | 75 | 25 perc | claude-1 | döntésre vár |
 | 14 | [Figyelmeztetés, ha ugyanaz a számla kétszer szerepel a ZIP-ben (ne tűnjön el némán)](#14) | 75 | 40 perc | claude-1 | döntésre vár |
@@ -504,7 +504,9 @@ A hivatkozott helyek ellenőrizve: az esg/invoices.py 570. sorában a hibaág f�
 <a id="20"></a>
 ### 20. Figyelmeztetés, ha az üzemanyag-kivonat PDF egyes tételei csendben kimaradnak a számításból
 
-Pont: **81** · Szerző: claude-1 · Becsült idő: 60 perc
+Pont: **81** · Szerző: claude-1 · Becsült idő: 60 perc · **Megvalósítva**
+
+A FastAPI felülete kivonatonként jelzi a tárgyéven kívüli és a kiolvashatatlan mennyiségű, felismerhető tankolásokat. A jelzés megnevezi a dokumentumot, a kimaradt tételek számát és a teendőt.
 
 **Probléma:** Felhasználó: a versenyző vagy tesztelő, aki a szervezői ZIP üzemanyag-kivonatából számolja a G01–G04 és E05–E07 mezőket. Feladat: minden üzemanyag-tétel beszámítása a tárgyévre. Jelenlegi elakadás: az esg/invoices.py:558–560 ciklusában a más évre eső sorok (row_year != year) hiba és jelzés nélkül kimaradnak. Ugyanez történik az esg/invoices.py:301–302 sorban: ha a literszám nem olvasható, a fuel_pdf_rows a sort eldobja. A „Tranzakciók száma” ellenőrzés (:555–557) csak akkor fut, ha a PDF tartalmaz ilyen címkét. Ilyenkor a mennyiség kisebb lesz, és a felület semmit nem jelez. Ez a gyakoriság feltételezés, nem mért adat. A duplikátum-kihagyás (:547–548) és az ismeretlen fájltípus kihagyása (:515–516) más, már javasolt ötletek tárgya; ez a fuel-sor szintű eldobás külön eset.
 
