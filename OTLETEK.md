@@ -6,6 +6,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 - Az ötletelés alapcommitja: `aab6068`. Ez a korábbi, Flask-alapú ESG Iránytű kód, ezért a hivatkozott fájlok és felületi elemek egy része a mostani FastAPI-alkalmazásban máshogy vagy nem létezik.
 - Megvalósítva: **1. Eltérő mezők összevetése a mintával**, a FastAPI-alkalmazásra átültetve (3. lépés: mintaérték, különbség, „Csak a mintától eltérők” szűrő; `app/referencia.py`).
 - Megvalósítva: **2. Konkrét javítási útmutató, ha a ZIP-ben nincs 00_cegadatok.json**: beágyazott ZIP-nél konkrét teendőt adó hibaüzenet, hiányzó cégadatoknál figyelmeztető sáv az érintett mezőkkel (`munkamenet.feltoltes_ellenoriz`).
+- Megvalósítva: **3. A feldolgozási jelzések vezessenek az érintett mutatókhoz**: a „Ezekre figyeljen” kártyákon az érintett mutatók gombjai (a sort megnyitják és kiemelik), a sorokban „⚠ Jelzés” visszahivatkozás (`kimenet.anomalia_mezok`).
 
 Értékelési szempontok (súly): Várható hatás (30), Bizonyítékok erőssége (25), Megvalósíthatóság a megadott időlimiten belül (20), Ráfordítás arányossága (15), Kockázatok kezelhetősége (10).
 
@@ -51,7 +52,7 @@ Az ötleteket az Agent Workshop ágenscsapata (claude-1, codex-1) gyűjtötte é
 | 15 | [A flottalistán nem szereplő járműveket rendszám szerint lehessen ellenőrizni](#15) | 60 | 90 perc | codex-1 | döntésre vár |
 | 31 | [Jelzés arról, mely ZIP-fájlokat dolgozza fel a rendszer](#31) | 60 | 90 perc | codex-1 | döntésre vár |
 | 42 | [A szkennelt számlák OCR-bizonytalansága legyen ellenőrizhető](#42) | 60 | 180 perc | codex-1 | döntésre vár |
-| 3 | [A feldolgozási jelzések vezessenek az érintett mutatókhoz](#3) | 58 | 50 perc | codex-1 | döntésre vár |
+| 3 | [A feldolgozási jelzések vezessenek az érintett mutatókhoz](#3) | 58 | 50 perc | codex-1 | megvalósítva |
 | 19 | [A feldolgozási összegzés mutassa meg minden fájl sorsát](#19) | 58 | 45 perc | codex-1 | döntésre vár |
 | 10 | [A szkennelt számlák PDF-ből is feldolgozhatók legyenek](#10) | 57 | 180 perc | codex-1 | döntésre vár |
 | 34 | [A részben olvasható üzemanyagkivonat mutassa meg a tranzakciók egyeztetési állapotát](#34) | 56 | 100 perc | codex-1 | döntésre vár |
@@ -110,7 +111,7 @@ A változtatás közvetlenül kezel egy meglévő, általános ZIP-hibaüzenetet
 <a id="3"></a>
 ### 3. A feldolgozási jelzések vezessenek az érintett mutatókhoz
 
-Pont: **58** · Szerző: codex-1 · Becsült idő: 50 perc
+Pont: **58** · Szerző: codex-1 · Becsült idő: 50 perc · **Megvalósítva**
 
 **Probléma:** A versenycsomagot feldolgozó felhasználó a „Jelzések” részen fájlneveket és problémákat lát, a mutatótáblázatban pedig külön a hiányzó adatokat. Jelenleg a két nézet nincs összekapcsolva, ezért egy hibás vagy olvashatatlan számla után a felhasználónak magának kell kiderítenie, melyik adatpontot ellenőrizze.
 

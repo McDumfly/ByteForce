@@ -123,6 +123,7 @@ def _valasz(sid: str, a: dict) -> dict:
         if k.get("valasz") is None and k["id"] in (a.get("valaszok") or {}):
             k["valasz"] = a["valaszok"][k["id"]]
     e["sid"] = sid
+    kimenet.anomalia_mezok(e)
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
     e["referencia"] = referencia.osszevet(e)
     e["feltoltes_figyelmeztetesek"] = a.get("figyelmeztetesek") or []
