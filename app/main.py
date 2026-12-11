@@ -103,7 +103,13 @@ class FelulbiralasKeres(BaseModel):
 
 def _futtat(sid: str) -> dict:
     a = munkamenet.allapot(sid)
-    eredmeny = motor.futtat(str(munkamenet.ceg_mappa(sid)), a.get("valaszok") or {})
+    # A kézi módosítások a motorba kerülnek: az alapértékek javítása után a számított mezők újraszámolódnak.
+    valaszok = dict(a.get("valaszok") or {})
+    fb = a.get("felulbiralasok") or {}
+    if fb:
+        valaszok["_felulbiralas"] = {k: {"ertek": v["ertek"], "indok": v.get("megjegyzes", ""), "ido": v.get("ido", "")}
+                                     for k, v in fb.items()}
+    eredmeny = motor.futtat(str(munkamenet.ceg_mappa(sid)), valaszok)
     a["eredmeny"] = eredmeny
     munkamenet.allapot_ment(sid, a)
     return _valasz(sid, a)
@@ -155,8 +161,9 @@ def felulbiralas(k: FelulbiralasKeres):
             raise HibasKeres("Kérjük, írja le röviden, miért módosítja az értéket (ez kerül a forrás mellé).")
         fb[k.mezo] = {"ertek": munkamenet.ertek_ertelmez(mezo, k.ertek), "megjegyzes": k.megjegyzes.strip(),
                       "ido": datetime.now().isoformat(timespec="minutes")}
+    a.pop("jovahagyas", None)  # megváltozott érték → újra jóvá kell hagyni
     munkamenet.allapot_ment(k.sid, a)
-    return _valasz(k.sid, a)
+    return _futtat(k.sid)
 
 
 @app.get("/api/eredmeny")

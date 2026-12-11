@@ -13,7 +13,7 @@ from collections import defaultdict
 from datetime import date
 from pathlib import Path
 
-from . import llm
+from . import llm, nav
 from .docs import Doc, _norm, load_docs
 from .invoices import Tetel, declared_count, parse_fuel, parse_pb, parse_utility
 from .sheets import col, rows_with_header
@@ -451,6 +451,37 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
                     lpg_l += t.mennyiseg * share
                     ctx.s("E07", t.doc, t.reszlet, t.mennyiseg * share, "l")
 
+    # ---- NAV Online Számla export (opcionális, csak ha van ilyen XML a cég mappájában)
+    navf = nav.nav_fajlok(base)
+    if navf:
+        pdf_szamlak = {t["t"].szamlaszam for t in el_ser + gas_ser + dh_ser if t["t"].szamlaszam}
+        for d in docs:
+            if d.tipus == "pb_gaz":
+                pdf_szamlak |= {t.szamlaszam for t in parse_pb(d) if t.szamlaszam}
+        tetelek = []
+        for p in navf:
+            try:
+                tetelek += nav.nav_tetelek(p)
+            except ValueError as e:
+                ctx.warn["E08"] = f"A NAV-export nem olvasható ({p.name}): {e}"
+        _, kept, dup = nav.osszesit(tetelek, pdf_szamlak)
+        mezo = {"gazolaj": "E05", "benzin": "E06", "lpg_kg": "E07", "lpg_l": "E07", "foldgaz": "E03", "villamos_energia": "E01"}
+        for t in dup:
+            ctx.s(mezo.get(t["tipus"], "E08"), t["forras"], f"{t['leiras']} – már szerepel a PDF-számlák között (azonos számlaszám), nem számoltuk újra")
+        for t in kept:
+            q = float(t["mennyiseg"])
+            if t["tipus"] in ("gazolaj", "benzin"):
+                lit[t["tipus"]] = lit.get(t["tipus"], 0.0) + q
+            elif t["tipus"] == "lpg_kg":
+                lpg_kg += q
+            elif t["tipus"] == "lpg_l":
+                lpg_l += q
+            elif t["tipus"] == "foldgaz":
+                gas += q
+            elif t["tipus"] == "villamos_energia":
+                el += q
+            ctx.s(mezo[t["tipus"]], t["forras"], f"{t['leiras']}: {fmt_hu(q, 2)} {t['egyseg']}" + (f" ({t['atvaltas']})" if t.get("atvaltas") else ""), q, t["egyseg"])
+
     # ---- kiugró havi értékek (közművek)
     def ser(xs):
         return [(f"{s['t'].kezdet:%Y-%m}" if s["t"].kezdet else "?", s["v"], s["t"].doc) for s in xs if s["t"].kezdet and (s["t"].veg - s["t"].kezdet).days <= 35]
@@ -471,10 +502,8 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
     V["E05"] = diesel_kwh / 1000
     V["E06"] = petrol_kwh / 1000
     V["E07"] = lpg_kwh / 1000
-    V["E08"] = sum(V[k] for k in ("E01", "E02", "E03", "E04", "E05", "E06", "E07"))
-    V["E09"] = (solar_self + zold_kwh) / 1000
-    V["E10"] = V["E08"] - V["E09"]
-    V["E11"] = (V["E09"] / V["E08"] * 100) if V["E08"] else 0.0
+    Q = {"el": el, "zold": zold_kwh, "solar": solar_self, "gas": gas, "dh": dh, "gazolaj": lit.get("gazolaj", 0.0),
+         "benzin": lit.get("benzin", 0.0), "lpg_kg": lpg_kg, "lpg_l": lpg_l}
     ctx.keplet.update({
         "E01": "Σ villamosenergia-számlák kWh (átnyúló időszaknál a 2025-re eső napok arányában, helyesbítővel, hiányzó hónap mérőállásból) ÷ 1000",
         "E02": "Σ napelemes termelés helyben felhasznált része (kWh) ÷ 1000",
@@ -499,12 +528,7 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
         ctx.s("E09", "napelem", f"Saját napelemes felhasználás: {fmt_hu(solar_self, 0)} kWh", solar_self, "kWh")
 
     # ---- kibocsátás (tCO2e)
-    s1 = (gas * F["foldgaz"]["kgco2e"] + lit.get("gazolaj", 0) * F["gazolaj"]["kgco2e"] + lit.get("benzin", 0) * F["benzin"]["kgco2e"]
-          + lpg_kg * F["lpg_kg"]["kgco2e"] + lpg_l * F["lpg_l"]["kgco2e"]) / 1000
-    s2 = (el * F["villamos_halozat"]["kgco2e"] + dh * F["tavho"]["kgco2e"]) / 1000
-    V["G01"], V["G02"], V["G03"] = s1, s2, s1 + s2
     rev = num(ceg.get("netto_arbevetel_mft"))
-    V["G04"] = (s1 + s2) / rev if rev else 0.0
     ctx.keplet.update({
         "G01": f"(földgáz kWh × {F['foldgaz']['kgco2e']} + gázolaj l × {F['gazolaj']['kgco2e']} + benzin l × {F['benzin']['kgco2e']} + PB kg × {F['lpg_kg']['kgco2e']} + LPG l × {F['lpg_l']['kgco2e']}) ÷ 1000",
         "G02": f"(hálózati villamos kWh × {F['villamos_halozat']['kgco2e']} + távhő kWh × {F['tavho']['kgco2e']}) ÷ 1000 – helyalapú, a zöldáram nem csökkenti",
@@ -559,13 +583,102 @@ def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = No
             ctx.s(qid, "tulajdonosi válasz", f"{q} → {('igen' if V[qid] else 'nem') if tip == 'igen_nem' else a}")
         ctx.keplet[qid] = "a cégvezető válasza a hiánypótló kérdésre"
 
-    # ---- kézi felülbírálások
-    for k, v in (answers.get("_felulbiralas") or {}).items():
-        if k in V:
+    # ---- kézi felülbírálások: először az ALAPértékek, utána a származtatott mezők újraszámolása (derive)
+    Q.update({"rev": rev, "m_nyito": V.pop("_m_nyito", None), "orak": V.pop("_orak", None)})
+    fb = {k: v for k, v in (answers.get("_felulbiralas") or {}).items() if isinstance(v, dict) and "ertek" in v}
+    eredeti = derive(dict(V), dict(Q))
+    for k, v in fb.items():
+        if k not in SZARMAZTATOTT:
+            _felulbiral_alap(V, Q, k, v["ertek"])
+    V = derive(V, Q)
+    for k, v in fb.items():
+        if k in SZARMAZTATOTT:  # származtatott mező kézi felülírása: megengedett, de jelöljük
             V[k] = v["ertek"]
-            ctx.s(k, "kézzel módosítva", f"Kézi módosítás: {v['ertek']} – indok: {v.get('indok', '')}")
+    kezi = {}
+    for k, v in fb.items():
+        if not any(m["id"] == k for m in MEZOK["mezok"]):
+            continue
+        jel = " (számított mező – a képlet helyett kézi érték)" if k in SZARMAZTATOTT else ""
+        ctx.s(k, "kézzel módosítva", f"kézzel módosítva – {v.get('indok', '')}{jel} (eredeti érték: {_sz(eredeti.get(k))}"
+              + (f"; {v['ido']}" if v.get("ido") else "") + ")", v["ertek"])
+        kezi[k] = {"eredeti_ertek": eredeti.get(k), "indok": v.get("indok", ""), "szarmaztatott": k in SZARMAZTATOTT}
+    if fb:
+        for k in SZARMAZTATOTT:
+            if k not in fb and V.get(k) != eredeti.get(k):
+                ctx.s(k, "újraszámolva", f"A kézi módosítás után újraszámolva ({ctx.keplet.get(k, '')}); korábbi érték: {_sz(eredeti.get(k))}")
 
-    return _result(base, ceg, docs, V, ctx, use_llm)
+    return _result(base, ceg, docs, V, ctx, use_llm, kezi)
+
+
+# ------------------------------------------------------------------ származtatott mezők
+
+SZARMAZTATOTT = ("E08", "E09", "E10", "E11", "G01", "G02", "G03", "G04", "H03", "H07", "M04", "M10", "S04")
+
+
+def _sz(v) -> str:
+    if v is None:
+        return "nincs"
+    if isinstance(v, bool):
+        return "igen" if v else "nem"
+    return fmt_hu(v, 3) if isinstance(v, float) else str(v)
+
+
+def _felulbiral_alap(V: dict, Q: dict, k: str, ertek) -> None:
+    """Kézi alapérték beírása; az energia-mezőknél a mögöttes mennyiséget (kWh, liter, kg) is igazítjuk."""
+    V[k] = ertek
+    if ertek is None or isinstance(ertek, bool):
+        return
+    x = float(ertek)
+    if k == "E01":
+        Q["el"] = x * 1000
+    elif k == "E02":
+        Q["solar"] = x * 1000
+    elif k == "E03":
+        Q["gas"] = x * 1000
+    elif k == "E04":
+        Q["dh"] = x * 1000
+    elif k == "E05":
+        Q["gazolaj"] = x * 1000 / F["gazolaj"]["kwh"]
+    elif k == "E06":
+        Q["benzin"] = x * 1000 / F["benzin"]["kwh"]
+    elif k == "E07":
+        regi = (Q["lpg_kg"] * F["lpg_kg"]["kwh"] + Q["lpg_l"] * F["lpg_l"]["kwh"]) / 1000
+        if regi > 0:
+            Q["lpg_kg"] *= x / regi
+            Q["lpg_l"] *= x / regi
+        else:
+            Q["lpg_kg"], Q["lpg_l"] = x * 1000 / F["lpg_kg"]["kwh"], 0.0
+    elif k == "S03":
+        Q["orak"] = x
+
+
+def derive(V: dict, Q: dict) -> dict:
+    """A származtatott mezők kiszámítása az alapértékekből (V) és a mögöttes mennyiségekből (Q).
+
+    Kézi módosítás után is ez fut, így az összegek, arányok és kibocsátások mindig a javított értékekből jönnek.
+    """
+    V["E08"] = sum(V.get(k) or 0.0 for k in ("E01", "E02", "E03", "E04", "E05", "E06", "E07"))
+    V["E09"] = (Q["solar"] + Q["zold"]) / 1000
+    V["E10"] = V["E08"] - V["E09"]
+    V["E11"] = (V["E09"] / V["E08"] * 100) if V["E08"] else 0.0
+    s1 = (Q["gas"] * F["foldgaz"]["kgco2e"] + Q["gazolaj"] * F["gazolaj"]["kgco2e"] + Q["benzin"] * F["benzin"]["kgco2e"]
+          + Q["lpg_kg"] * F["lpg_kg"]["kgco2e"] + Q["lpg_l"] * F["lpg_l"]["kgco2e"]) / 1000
+    s2 = (Q["el"] * F["villamos_halozat"]["kgco2e"] + Q["dh"] * F["tavho"]["kgco2e"]) / 1000
+    V["G01"], V["G02"], V["G03"] = s1, s2, s1 + s2
+    V["G04"] = (s1 + s2) / Q["rev"] if Q.get("rev") else 0.0
+    if V.get("H01") is not None:
+        tot = V["H01"] or 0.0
+        V["H03"] = tot - (V.get("H02") or 0.0)
+        V["H07"] = (V.get("H04") or 0.0) / tot * 100 if tot else 0.0
+    if V.get("M01") is not None and Q.get("m_nyito") is not None:
+        ye = V["M01"]
+        V["M04"] = (V.get("M03") or 0) / ye * 100 if ye else 0.0
+        avg = (Q["m_nyito"] + ye) / 2
+        V["M10"] = (V.get("M09") or 0) / avg * 100 if avg else 0.0
+    if V.get("S01") is not None:
+        h = Q.get("orak") or 0.0
+        V["S04"] = V["S01"] / h * 1_000_000 if h else 0.0
+    return V
 
 
 # ------------------------------------------------------------------ hulladék, HR, baleset
@@ -677,6 +790,7 @@ def workforce(docs: list[Doc], ctx: Ctx, V: dict):
     V["M09"] = len(leavers)
     avg = (len(opening) + len(ye)) / 2
     V["M10"] = len(leavers) / avg * 100 if avg else 0.0
+    V["_m_nyito"] = len(opening)
     below = [e for e in ye if e["ber"] < MINIMALBER * e["ora"] / 40 - 1e-9]
     V["J01"] = not below
     if below:
@@ -754,6 +868,7 @@ def accidents(docs: list[Doc], ctx: Ctx, V: dict):
                     fatal += 1
     V["S01"], V["S02"], V["S03"] = n, fatal, int(round(hours))
     V["S04"] = n / hours * 1_000_000 if hours else 0.0
+    V["_orak"] = hours
     for l in lines:
         ctx.s("S01", bsrc, l)
     ctx.s("S03", hsrc, f"Havi ledolgozott órák összege: {fmt_hu(hours, 0)} óra", hours, "óra")
@@ -764,7 +879,8 @@ def accidents(docs: list[Doc], ctx: Ctx, V: dict):
 # ------------------------------------------------------------------ eredmény összeállítása
 
 
-def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: bool) -> dict:
+def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: bool, kezi: dict | None = None) -> dict:
+    kezi = kezi or {}
     azon = _azonosito(base, ceg)
     mezok = []
     ertekek = {}
@@ -789,6 +905,10 @@ def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: 
         mezok.append({**{k: m[k] for k in ("id", "megnevezes", "mertekegyseg", "tipus", "tizedes", "hivatkozas") if k in m},
                       "ertek": v, "keplet": ctx.keplet.get(fid, ""), "forrasok": srcs, "allapot": allapot,
                       "megjegyzes": ctx.warn.get(fid, "")})
+        if fid in kezi:
+            mezok[-1].update({"kezi": True, "allapot": "kezi", "eredeti_ertek": kezi[fid]["eredeti_ertek"],
+                              "szarmaztatott_kezi": kezi[fid]["szarmaztatott"],
+                              "megjegyzes": f"Kézzel módosítva: {kezi[fid]['indok']}"})
     anomaliak = [{"kod": k, "leiras": ANOMALIA_LEIRAS.get(k, k), "dokumentum": "; ".join(x for x in v if x)} for k, v in ctx.anom.items()]
     return {
         "ceg": {"azonosito": azon, "cegnev": ceg.get("cegnev", base.name), "arbevetel_mft": num(ceg.get("netto_arbevetel_mft")), "adatok": ceg},

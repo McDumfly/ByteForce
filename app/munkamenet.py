@@ -162,7 +162,7 @@ def alkalmaz(eredmeny: dict | None, felulbiralasok: dict) -> dict | None:
     e = copy.deepcopy(eredmeny)
     for m in e.get("mezok", []):
         fb = felulbiralasok.get(m["id"])
-        if not fb:
+        if not fb or m.get("kezi"):  # a motor már alkalmazta (és újraszámolta a származtatott mezőket)
             continue
         m["eredeti_ertek"] = m.get("ertek")
         m["ertek"] = fb["ertek"]
