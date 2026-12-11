@@ -94,8 +94,15 @@ def compare_reference(document, reference):
         code = field["id"]
         if values_match(actual.get(code), expected.get(code), field):
             earned += field["weight"]
-        else:
-            mismatches.append({"id": code, "has_value": code in actual})
+            continue
+        # A referenciaérték csak megjelenik, a dokumentumba sosem kerül át.
+        comparable = value_has_type(expected.get(code), field["type"])
+        mismatches.append({
+            "id": code,
+            "has_value": code in actual,
+            "comparable": comparable,
+            "expected": expected[code] if comparable else None,
+        })
     max_weight = sum(field["weight"] for field in FIELDS)
     return {
         "matching": len(FIELDS) - len(mismatches),

@@ -7,6 +7,7 @@ import shutil
 import subprocess
 import unicodedata
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from difflib import get_close_matches
@@ -382,7 +383,7 @@ class ScannedRow:
 def scan_observations(tsv: str, width: int) -> list[ScannedRow]:
     by_line = defaultdict(list)
     for line in tsv.splitlines()[1:]:
-        parts = line.split("	", 11)
+        parts = line.split("\t", 11)
         if len(parts) != 12 or parts[0] != "5" or not parts[11].strip():
             continue
         _, page, block, paragraph, line_no, _, left, top, _, height, _, word = parts
@@ -437,22 +438,12 @@ def confirmed_quantity(readings: list[ScannedRow]) -> float | None:
     return top[0]
 
 
-def fuel_scan_rows(image: Image.Image, year: int) -> list[tuple[int, str, str, float]]:
-    image.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
-    corrected = deskew_table(image)
-    width, height = corrected.size
-    # The card statement has four columns to the right of the registration column.
-    table = corrected.crop((int(width * 0.46), int(height * 0.07), int(width * 0.94), int(height * 0.925)))
-    table = table.resize((table.width * 3, table.height * 3), Image.Resampling.LANCZOS)
-    readings = []
-    for variant, threshold in enumerate((125, 138, 150)):
-        binary = table.point([0 if level <= threshold else 255 for level in range(256)])
-        words = ocr_image(binary, extra=("tsv",))
-        readings.extend((row, variant) for row in scan_observations(words, table.width))
-
+def reviewed_scan_rows(
+    readings: list[tuple[ScannedRow, int]], width: int, year: int,
+) -> tuple[list[tuple[int, str, str, float]], int]:
     groups = []
     for row, variant in sorted(readings, key=lambda reading: reading[0].center):
-        if groups and row.center - groups[-1][-1][0].center < table.width * 0.012 and all(variant != v for _, v in groups[-1]):
+        if groups and row.center - groups[-1][-1][0].center < width * 0.012 and all(variant != v for _, v in groups[-1]):
             groups[-1].append((row, variant))
         else:
             groups.append([(row, variant)])
@@ -474,9 +465,37 @@ def fuel_scan_rows(image: Image.Image, year: int) -> list[tuple[int, str, str, f
             unclear += 1
             continue
         rows.append((year, "", product, quantity))
-    if len(rows) < 3 or unclear:
-        raise ValueError(f"A szkennelt kivonat tételei ellenőrzésre szorulnak ({len(rows)} olvasható sor, {unclear} bizonytalan).")
-    return rows
+    return rows, unclear
+
+
+def fuel_scan_rows(image: Image.Image, year: int) -> list[tuple[int, str, str, float]]:
+    image.thumbnail((1200, 1200), Image.Resampling.LANCZOS)
+    corrected = deskew_table(image)
+    width, height = corrected.size
+    # The card statement has four columns to the right of the registration column.
+    table = corrected.crop((int(width * 0.46), int(height * 0.07), int(width * 0.94), int(height * 0.925)))
+    table = table.resize((table.width * 3, table.height * 3), Image.Resampling.LANCZOS)
+
+    def read_variant(threshold):
+        binary = table.point([0 if level <= threshold else 255 for level in range(256)])
+        words = ocr_image(binary, extra=("tsv",))
+        return scan_observations(words, table.width)
+
+    with ThreadPoolExecutor(max_workers=3) as executor:
+        readings = [
+            (row, variant)
+            for variant, output in enumerate(executor.map(read_variant, (125, 138, 150)))
+            for row in output
+        ]
+    rows, unclear = reviewed_scan_rows(readings, table.width, year)
+    for variant, threshold in enumerate((157, 131, 117, 144), 3):
+        if len(rows) >= 3 and not unclear:
+            return rows
+        readings.extend((row, variant) for row in read_variant(threshold))
+        rows, unclear = reviewed_scan_rows(readings, table.width, year)
+    if len(rows) >= 3 and not unclear:
+        return rows
+    raise ValueError(f"A szkennelt kivonat tételei ellenőrzésre szorulnak ({len(rows)} olvasható sor, {unclear} bizonytalan).")
 
 def compute_invoice_metrics(files: dict[str, bytes], company: dict, factors: dict) -> dict:
     year = int(company.get("targyev", 2025))
@@ -520,15 +539,32 @@ def compute_invoice_metrics(files: dict[str, bytes], company: dict, factors: dic
         try:
             if suffix == ".pdf":
                 document = PdfReader(io.BytesIO(content))
-                text = "\n".join(page.extract_text() or "" for page in document.pages)
-                if len(text.strip()) < 50:
-                    flags.add("SZKENNELT_DOKUMENTUM")
-                    if not card:
-                        raise ValueError("A kép-PDF-et oldalanként exportálja képként az OCR-feldolgozáshoz.")
-                    raise ValueError("A szkennelt PDF kivonatot oldalanként töltse fel képként.")
+                text_parts = []
+                scan_pages = []
+                for page in document.pages:
+                    page_text = page.extract_text() or ""
+                    if len(page_text.strip()) >= 50:
+                        text_parts.append(page_text)
+                    else:
+                        flags.add("SZKENNELT_DOKUMENTUM")
+                        scans = [element.image for element in page.images]
+                        if not scans:
+                            raise ValueError("A kép-PDF oldalát külön képként töltse fel az OCR-feldolgozáshoz.")
+                        full_page = max(scans, key=lambda scan: scan.width * scan.height)
+                        if full_page.width * full_page.height > 25_000_000:
+                            raise ValueError("A kép-PDF oldala túl nagy az OCR-feldolgozáshoz.")
+                        scan_pages.append(ImageOps.autocontrast(ImageOps.exif_transpose(full_page).convert("L")))
+                text = "\n".join(text_parts)
+                if scan_pages and not card:
+                    text = "\n".join([text, *(ocr_image(scan) for scan in scan_pages)])
                 kind = kind or utility_kind(filename, text)
                 card = not kind and (card or "uzemanyagkartya" in normalized(text[:1500]))
                 rows = fuel_pdf_rows(text) if card else []
+                dated_file = re.search(r"(20\d{2})[-_.]\d{2}", name)
+                scan_year = int(dated_file[1]) if dated_file else year
+                if card:
+                    for scan in scan_pages:
+                        rows.extend(fuel_scan_rows(scan, scan_year))
             else:
                 flags.add("SZKENNELT_DOKUMENTUM")
                 image = scan_image(content)

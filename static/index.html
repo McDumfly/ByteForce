@@ -24,7 +24,7 @@
     <section class="intro" aria-labelledby="page-title">
       <div>
         <h1 id="page-title">Vállalati ESG-áttekintés</h1>
-        <p>Olvassa be a versenycsomagot, ellenőrizze a mutatókat, és készítse el a leadható JSON-t.</p>
+        <p>Olvassa be a versenycsomagot, ellenőrizze a mutatókat, majd töltse le a jelentést, a kérdőívet vagy a leadható JSON-t.</p>
       </div>
     </section>
 
@@ -66,8 +66,14 @@
           <h2 id="company-title"></h2>
         </div>
         <div class="report-actions">
-          <button type="button" class="button button-primary" id="export-button" aria-describedby="export-note" disabled>JSON letöltése</button>
-          <p id="export-note" class="export-note"></p>
+          <div class="report-downloads" role="group" aria-label="Kimenetek letöltése">
+            <button type="button" class="button button-outline" id="export-vsme" aria-describedby="export-note" disabled>VSME-jelentés (PDF)</button>
+            <button type="button" class="button button-outline" id="export-questionnaire" aria-describedby="export-note" disabled>ESG-kérdőív (PDF)</button>
+            <button type="button" class="button button-primary" id="export-button" aria-describedby="export-note" disabled>JSON letöltése</button>
+          </div>
+          <p id="export-note" class="export-note" hidden></p>
+          <p id="export-status" class="export-note" role="status" hidden></p>
+          <p id="export-error" class="form-message form-error export-error" role="alert" hidden></p>
         </div>
       </section>
 
@@ -109,6 +115,10 @@
         </div>
         <form id="answers-form">
           <div class="answers-grid" id="answers-list"></div>
+          <div class="questionnaire-answer" id="questionnaire-answer" hidden>
+            <h3>Beszállítói ESG-kérdőív</h3>
+            <div id="questionnaire-control"></div>
+          </div>
           <button type="submit" class="button button-outline" id="answers-button">Válaszok alkalmazása</button>
         </form>
       </section>

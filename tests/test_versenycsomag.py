@@ -5,10 +5,11 @@ import os
 import unittest
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from app import app
-from esg.formatum import FIELD_BY_ID, validate_document, values_match
+from esg.formatum import FIELD_BY_ID, compare_reference, validate_document, values_match
 
 
 # Typed responses entered in place of a participant reading the mock interviews.
@@ -73,6 +74,20 @@ class FormatAndEndpointsTests(unittest.TestCase):
         self.assertFalse(values_match(123.4566, 123.456, field))
         self.assertFalse(values_match("123.456", 123.456, field))
 
+    def test_reference_mismatches_carry_expected_value(self):
+        document = {"formatum": "MKIK-ESG-2026", "ceg": "01",
+                     "ertekek": {"E01": 120.0, "P01": True, "C01": 0}}
+        reference = {"formatum": "MKIK-ESG-2026", "ceg": "01",
+                     "ertekek": {"E01": 123.456, "P01": False, "C01": "nulla"}}
+        result = compare_reference(document, reference)
+        mismatches = {item["id"]: item for item in result["mismatches"]}
+        self.assertEqual(mismatches["E01"], {"id": "E01", "has_value": True, "comparable": True, "expected": 123.456})
+        self.assertEqual(mismatches["P01"]["expected"], False)
+        self.assertEqual(mismatches["C01"], {"id": "C01", "has_value": True, "comparable": False, "expected": None})
+        self.assertFalse(mismatches["E02"]["comparable"])
+        self.assertEqual(document["ertekek"], {"E01": 120.0, "P01": True, "C01": 0})
+        self.assertIsNone(compare_reference(document, {**reference, "ceg": "02"}))
+
     def test_only_uploaded_company_documents_make_a_company_available(self):
         package = _fixture_package()
         listing = _post_package(self.client, "/api/companies", package)
@@ -127,8 +142,13 @@ class ContestPackageTests(unittest.TestCase):
         self.assertEqual([company["id"] for company in companies], ["01", "02", "03"])
         self.assertTrue(all(company["year"] == 2025 and company["has_reference"] for company in companies))
 
-    def test_owner_answers_are_not_imported_from_the_archive(self):
-        payload = self._process("01", {})
+    def test_owner_answers_are_not_imported_or_reused(self):
+        answered = self._process("01", MANUAL_ANSWERS["01"])
+        self.assertTrue(answered["validation"]["complete"], answered["validation"])
+        self.assertIs(answered["document"]["ertekek"]["P03"], True)
+
+        with patch("app.compute_invoice_metrics", side_effect=AssertionError("Az azonos csomagot újraszámolta.")):
+            payload = self._process("01", {})
         self.assertTrue(payload["validation"]["valid"], payload)
         self.assertFalse(payload["validation"]["complete"])
         self.assertCountEqual(payload["validation"]["missing"], MANUAL_ANSWERS["01"])
@@ -144,7 +164,7 @@ class ContestPackageTests(unittest.TestCase):
                 document = payload["document"]
                 self.assertEqual(document["formatum"], "MKIK-ESG-2026")
                 self.assertEqual(document["ceg"], company)
-                self.assertTrue(payload["validation"]["complete"], payload["validation"])
+                self.assertTrue(payload["validation"]["complete"], (payload["validation"], payload["warnings"]))
                 self.assertEqual(payload["verification"]["matching"], 54, payload["verification"])
                 self.assertEqual(payload["verification"]["points"], 30.0)
                 self.assertEqual(set(document["ertekek"]), set(document["forrasok"]))

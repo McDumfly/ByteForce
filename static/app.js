@@ -3,10 +3,12 @@
 const elements = Object.fromEntries([
   "import-form", "pick-file", "archive-file", "file-name", "company-select",
   "process-button", "import-status", "import-error", "empty-state", "results",
-  "report-period", "company-title", "export-button", "export-note", "metric-cards",
+  "report-period", "company-title", "export-button", "export-vsme", "export-questionnaire",
+  "export-note", "export-status", "export-error", "metric-cards",
   "coverage-number", "coverage-progress", "validation-status", "verification-status",
   "validation-errors", "notices-count", "notices-content", "answers-panel",
-  "answers-status", "answers-form", "answers-list", "answers-button", "field-search",
+  "answers-status", "answers-form", "answers-list", "answers-button", "questionnaire-answer",
+  "questionnaire-control", "field-search",
   "field-filter", "table-count", "metrics-body",
 ].map((id) => [id, document.getElementById(id)]));
 
@@ -24,6 +26,11 @@ const featuredFields = [
   ["V01", "Vízkivétel"],
   ["M01", "Év végi létszám"],
 ];
+
+const pdfExports = {
+  vsme: {button: "export-vsme", filename: "VSME"},
+  questionnaire: {button: "export-questionnaire", filename: "ESG-kerdoiv"},
+};
 
 const anomalyLabels = {
   HIANYZO_SZAMLA: "Hiányzó számla",
@@ -70,22 +77,24 @@ function formatValue(value, field) {
   }).format(value);
 }
 
-function showError(message) {
-  elements["import-error"].textContent = message;
-  elements["import-error"].hidden = !message;
+function showError(message, target = elements["import-error"]) {
+  target.textContent = message;
+  target.hidden = !message;
 }
 
-function setBusy(message = "") {
+function setBusy(message = "", status = elements["import-status"]) {
   state.busy = Boolean(message);
-  elements["import-status"].textContent = message;
-  elements["import-status"].hidden = !message;
+  for (const element of [elements["import-status"], elements["export-status"]]) {
+    element.textContent = element === status ? message : "";
+    element.hidden = !element.textContent;
+  }
   elements["pick-file"].disabled = state.busy;
   elements["archive-file"].disabled = state.busy;
 
   const canChoose = Boolean(elements["company-select"].value);
   elements["company-select"].disabled = state.busy || !canChoose;
   elements["process-button"].disabled = state.busy || !canChoose;
-  elements["results"].setAttribute("aria-busy", String(state.busy));
+  elements["results"].setAttribute("aria-busy", String(state.busy && status !== elements["export-status"]));
 
   for (const control of elements["answers-form"].elements) {
     control.disabled = state.busy;
@@ -94,22 +103,28 @@ function setBusy(message = "") {
   updateExport();
 }
 
+async function post(endpoint, body, headers) {
+  try {
+    return await fetch(endpoint, {method: "POST", body, headers});
+  } catch {
+    throw new Error("A helyi alkalmazás nem érhető el. Ellenőrizze, hogy fut-e, majd próbálja újra.");
+  }
+}
+
+function responseError(payload, fallback) {
+  const message = payload?.error ?? payload?.message ?? payload?.detail;
+  return new Error(typeof message === "string" ? message : fallback);
+}
+
 async function submitFile(endpoint, fields = {}) {
   const body = new FormData();
   body.append("file", state.file);
   for (const [name, value] of Object.entries(fields)) body.append(name, value);
 
-  let response;
-  try {
-    response = await fetch(endpoint, {method: "POST", body});
-  } catch {
-    throw new Error("A helyi alkalmazás nem érhető el. Ellenőrizze, hogy fut-e, majd próbálja újra.");
-  }
-
+  const response = await post(endpoint, body);
   const payload = await response.json().catch(() => null);
   if (!response.ok || !payload) {
-    const message = payload?.error ?? payload?.message ?? payload?.detail;
-    throw new Error(typeof message === "string" ? message : "A feldolgozás nem sikerült. Próbálja újra.");
+    throw responseError(payload, "A feldolgozás nem sikerült. Próbálja újra.");
   }
   return payload;
 }
@@ -120,6 +135,7 @@ function resetResult() {
   elements["empty-state"].hidden = false;
   elements["field-search"].value = "";
   elements["field-filter"].value = "all";
+  showError("", elements["export-error"]);
   updateExport();
 }
 
@@ -161,6 +177,7 @@ async function processCompany() {
   const answers = {...state.drafts.get(companyId)};
   const companyName = companySelect.selectedOptions[0].textContent;
   showError("");
+  showError("", elements["export-error"]);
   setBusy(companyName + " feldolgozása…");
 
   try {
@@ -260,15 +277,23 @@ function renderNotices() {
 }
 
 function renderAnswers() {
-  const {company, fields, document: report} = state.data;
+  const {company, fields, document: report, exports} = state.data;
   const questions = fields.filter((field) => field.question);
   const drafts = state.drafts.get(company.id) ?? {};
+  const extraQuestion = exports?.questionnaire?.question;
   const missing = questions.filter((field) => !hasValue(report.ertekek, field.id)).length;
-  elements["answers-panel"].hidden = !questions.length;
+  elements["answers-panel"].hidden = !questions.length && !extraQuestion;
   elements["answers-status"].textContent = missing
     ? missing + " adatponthoz kérünk vállalati választ."
     : "A kérdésekhez tartozó adatpontok ki vannak töltve.";
   elements["answers-list"].replaceChildren(...questions.map((field) => answerControl(field, drafts[field.id])));
+  elements["questionnaire-answer"].hidden = !extraQuestion;
+  const questionnaireControl = elements["questionnaire-control"];
+  questionnaireControl.replaceChildren();
+  if (extraQuestion) {
+    const field = {id: "K20", question: extraQuestion, type: "logikai"};
+    questionnaireControl.append(answerControl(field, drafts.K20));
+  }
 }
 
 function answerControl(field, answer) {
@@ -298,7 +323,7 @@ function answerControl(field, answer) {
 
 function getDraftAnswers() {
   const answers = {};
-  for (const input of elements["answers-list"].querySelectorAll("input, select")) {
+  for (const input of elements["answers-form"].querySelectorAll("input, select")) {
     if (input.value === "" || !input.validity.valid) continue;
     answers[input.name] = input.dataset.type === "logikai"
       ? input.value === "true"
@@ -317,31 +342,48 @@ function hasPendingAnswers(companyId) {
   const draft = state.drafts.get(companyId) ?? {};
   const applied = state.appliedAnswers.get(companyId) ?? {};
   const invalidInput = [...elements["answers-list"].querySelectorAll("input")].some((input) => !input.validity.valid);
-  return invalidInput || Object.keys(draft).length !== Object.keys(applied).length
-    || Object.entries(draft).some(([field, value]) => value !== applied[field]);
+  const fields = new Set([...Object.keys(draft), ...Object.keys(applied)]);
+  fields.delete("K20");
+  return invalidInput || [...fields].some((field) => draft[field] !== applied[field]);
 }
 
 function updateExport() {
   const exportButton = elements["export-button"];
+  const vsmeButton = elements["export-vsme"];
+  const questionnaireButton = elements["export-questionnaire"];
   const note = elements["export-note"];
-  const {company, validation} = state.data ?? {};
+  const {company, validation, exports} = state.data ?? {};
+  note.replaceChildren();
   if (!validation) {
     exportButton.disabled = true;
-    note.textContent = "";
+    vsmeButton.disabled = true;
+    questionnaireButton.disabled = true;
+    note.hidden = true;
     return;
   }
 
   const pending = hasPendingAnswers(company.id);
-  exportButton.disabled = state.busy || pending || !validation.valid || !validation.complete;
+  const questionnaire = exports?.questionnaire;
+  const questionnairePending = questionnaire?.question
+    && state.drafts.get(company.id)?.K20 !== state.appliedAnswers.get(company.id)?.K20;
+  const canExport = !state.busy && !pending && validation.valid && validation.complete;
+  exportButton.disabled = !canExport;
+  vsmeButton.disabled = !canExport || !exports?.token;
+  questionnaireButton.disabled = vsmeButton.disabled || questionnairePending || !questionnaire?.complete;
   if (pending) {
     note.textContent = "Alkalmazza a megadott válaszokat.";
   } else if (!validation.valid) {
     note.textContent = "Ellenőrizze a formátumhibákat.";
   } else if (!validation.complete) {
     note.textContent = "A letöltéshez töltse ki a hiányzó mezőket.";
-  } else {
-    note.textContent = "";
+  } else if (questionnairePending) {
+    note.textContent = "Alkalmazza a kérdőívhez megadott választ.";
+  } else if (questionnaire?.question && !questionnaire.complete) {
+    const link = node("a", "hároméves kérdésre");
+    link.href = "#answer-K20";
+    note.append("Az ESG-kérdőívhez válaszoljon a ", link, ".");
   }
+  note.hidden = !note.hasChildNodes();
 }
 
 function searchable(text) {
@@ -353,7 +395,7 @@ function renderTable() {
 
   const {document: report, fields, verification} = state.data;
   const {ertekek: values, forrasok: sources} = report;
-  const mismatches = new Set((verification?.mismatches ?? []).map(({id}) => id));
+  const mismatches = new Map((verification?.mismatches ?? []).map((item) => [item.id, item]));
   const query = searchable(elements["field-search"].value.trim());
   const filter = elements["field-filter"].value;
   const visible = fields.filter((field) => {
@@ -367,13 +409,14 @@ function renderTable() {
   elements["table-count"].textContent = visible.length + " / " + fields.length + " mező";
   elements["metrics-body"].replaceChildren(...visible.map((field) => {
     const present = hasValue(values, field.id);
+    const mismatch = present ? mismatches.get(field.id) : undefined;
     let status = badge("Hiányzik", "warn");
-    if (present) {
-      status = mismatches.has(field.id)
-        ? badge("Eltérés", "warn")
-        : verification ? badge("Egyezik", "good") : badge("Kitöltve", "good");
+    if (mismatch) {
+      status = mismatch.comparable === false ? badge("Nem összevethető") : badge("Eltérés", "warn");
+    } else if (present) {
+      status = verification ? badge("Egyezik", "good") : badge("Kitöltve", "good");
     }
-    return metricRow(field, values[field.id], sources?.[field.id], status);
+    return metricRow(field, values[field.id], sources?.[field.id], status, mismatch);
   }));
 
   if (!visible.length) {
@@ -385,17 +428,51 @@ function renderTable() {
   }
 }
 
-function metricRow(field, value, source, status) {
+function displayValue(value, field) {
+  const unit = typeof value === "number" ? unitFor(field) : "";
+  return formatValue(value, field) + (unit ? " " + unit : "");
+}
+
+function referenceComparison(field, value, mismatch) {
+  const box = node("div", "", "reference-compare");
+  if (mismatch.comparable === false) {
+    box.append(node("span", "A mintában nincs érvényes érték, ezért ez a mező nem vethető össze. Ellenőrizze a versenycsomag referenciafájlját."));
+    return box;
+  }
+  box.append(node("span", "Minta: " + displayValue(mismatch.expected, field)));
+  if (typeof value === "number" && typeof mismatch.expected === "number") {
+    const difference = value - mismatch.expected;
+    const sign = difference > 0 ? "+" : "";
+    box.append(node("span", "Különbség: " + sign + displayValue(difference, field)));
+  }
+  return box;
+}
+
+function mismatchHint(field) {
+  const hint = node("p", "", "mismatch-hint");
+  if (field.question) {
+    const link = node("a", "Javítsa a hiánypótlásban");
+    link.href = "#answer-" + field.id;
+    hint.append("Vállalati válaszból származik. ", link, ", majd alkalmazza a válaszokat.");
+  } else {
+    hint.textContent = "Ellenőrizze a forrásdokumentumot és a számítást.";
+  }
+  return hint;
+}
+
+function metricRow(field, value, source, status, mismatch) {
   const row = node("tr");
   const title = node("th");
   title.scope = "row";
   title.append(node("span", field.id, "metric-id"), document.createTextNode(field.label));
 
-  const unit = typeof value === "number" ? unitFor(field) : "";
-  const displayedValue = formatValue(value, field) + (unit ? " " + unit : "");
-  const valueCell = node("td", displayedValue, "metric-value");
+  const valueCell = node("td", displayValue(value, field), "metric-value");
   const statusCell = node("td");
   statusCell.append(status);
+  if (mismatch) {
+    valueCell.append(referenceComparison(field, value, mismatch));
+    if (mismatch.comparable !== false) statusCell.append(mismatchHint(field));
+  }
   const sourceCell = node("td");
   if (source) {
     const details = node("details");
@@ -409,6 +486,17 @@ function metricRow(field, value, source, status) {
   return row;
 }
 
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = node("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 function exportReport() {
   if (elements["export-button"].disabled || !state.data) return;
 
@@ -416,14 +504,33 @@ function exportReport() {
   const blob = new Blob([JSON.stringify(report, null, 2) + "\n"], {
     type: "application/json;charset=utf-8",
   });
-  const url = URL.createObjectURL(blob);
-  const link = node("a");
-  link.href = url;
-  link.download = "MKIK-ESG-2026-" + report.ceg + ".json";
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  downloadBlob(blob, "MKIK-ESG-2026-" + report.ceg + ".json");
+}
+
+async function downloadPdf(kind) {
+  const {button, filename} = pdfExports[kind];
+  if (elements[button].disabled || !state.data?.exports?.token) return;
+
+  const {company, exports} = state.data;
+  const fallback = "A PDF letöltése nem sikerült. Próbálja újra.";
+  showError("", elements["export-error"]);
+  setBusy("PDF készítése…", elements["export-status"]);
+  try {
+    const response = await post("/api/export/" + kind, JSON.stringify({token: exports.token}), {
+      "Content-Type": "application/json",
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      throw responseError(payload, fallback);
+    }
+    const blob = await response.blob();
+    if (blob.type !== "application/pdf" || !blob.size) throw new Error(fallback);
+    downloadBlob(blob, filename + "-" + company.id + ".pdf");
+  } catch (error) {
+    showError(error.message, elements["export-error"]);
+  } finally {
+    setBusy();
+  }
 }
 
 elements["pick-file"].addEventListener("click", () => elements["archive-file"].click());
@@ -446,3 +553,6 @@ elements["answers-form"].addEventListener("submit", (event) => {
 elements["field-search"].addEventListener("input", renderTable);
 elements["field-filter"].addEventListener("change", renderTable);
 elements["export-button"].addEventListener("click", exportReport);
+for (const [kind, {button}] of Object.entries(pdfExports)) {
+  elements[button].addEventListener("click", () => void downloadPdf(kind));
+}
