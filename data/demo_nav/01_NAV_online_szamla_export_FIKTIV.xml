@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- FIKTÍV demó adat – MKIK AI hackaton. Nem valós NAV-export, a Kovászos Kenyér Kft. (01) mintacéghez. -->
+<!-- Egyszerűsített NAV Online Számla 3.0 szerkezet (invoiceData / invoiceMain / invoice / invoiceLines / line). -->
+<QueryInvoiceDataExport xmlns="http://schemas.nav.gov.hu/OSA/3.0/data">
+  <invoiceData>
+    <invoiceNumber>FIKT-DIZ-2025-0042</invoiceNumber>
+    <invoiceIssueDate>2025-11-28</invoiceIssueDate>
+    <invoiceMain>
+      <invoice>
+        <invoiceHead>
+          <supplierInfo><supplierName>Minta Üzemanyag-nagykereskedő Kft. (fiktív)</supplierName></supplierInfo>
+          <invoiceDetail><invoiceDeliveryDate>2025-11-27</invoiceDeliveryDate></invoiceDetail>
+        </invoiceHead>
+        <invoiceLines>
+          <line>
+            <lineNumber>1</lineNumber>
+            <lineDescription>Gázolaj (diesel) telephelyi tartályba</lineDescription>
+            <quantity>500.00</quantity>
+            <unitOfMeasure>LITER</unitOfMeasure>
+          </line>
+          <line>
+            <lineNumber>2</lineNumber>
+            <lineDescription>AdBlue 10 l kanna</lineDescription>
+            <quantity>4</quantity>
+            <unitOfMeasure>PIECE</unitOfMeasure>
+          </line>
+        </invoiceLines>
+      </invoice>
+    </invoiceMain>
+  </invoiceData>
+  <invoiceData>
+    <invoiceNumber>FIKT-PB-2025-0107</invoiceNumber>
+    <invoiceIssueDate>2025-12-05</invoiceIssueDate>
+    <invoiceMain>
+      <invoice>
+        <invoiceHead>
+          <supplierInfo><supplierName>Minta Gázpalack Bt. (fiktív)</supplierName></supplierInfo>
+          <invoiceDetail><invoiceDeliveryDate>2025-12-04</invoiceDeliveryDate></invoiceDetail>
+        </invoiceHead>
+        <invoiceLines>
+          <line>
+            <lineNumber>1</lineNumber>
+            <lineDescription>PB-gáz palack 11,5 kg (targonca)</lineDescription>
+            <quantity>6</quantity>
+            <unitOfMeasure>OWN</unitOfMeasure>
+            <unitOfMeasureOwn>palack</unitOfMeasureOwn>
+          </line>
+          <line>
+            <lineNumber>2</lineNumber>
+            <lineDescription>Palackbetétdíj</lineDescription>
+            <quantity>6</quantity>
+            <unitOfMeasure>PIECE</unitOfMeasure>
+          </line>
+        </invoiceLines>
+      </invoice>
+    </invoiceMain>
+  </invoiceData>
+  <invoiceData>
+    <!-- Ez a számla PDF-ben is megvan (szamlak/foldgaz/2025-05_foldgaz_szamla.pdf) → duplikátumként kimarad. -->
+    <invoiceNumber>KMG-2025-0201005</invoiceNumber>
+    <invoiceIssueDate>2025-06-07</invoiceIssueDate>
+    <invoiceMain>
+      <invoice>
+        <invoiceHead>
+          <supplierInfo><supplierName>Kárpát Minta Gázszolgáltató Zrt.</supplierName></supplierInfo>
+          <invoiceDetail><invoiceDeliveryDate>2025-05-31</invoiceDeliveryDate></invoiceDetail>
+        </invoiceHead>
+        <invoiceLines>
+          <line>
+            <lineNumber>1</lineNumber>
+            <lineDescription>Földgáz energiadíj</lineDescription>
+            <quantity>29002</quantity>
+            <unitOfMeasure>KWH</unitOfMeasure>
+          </line>
+          <line>
+            <lineNumber>2</lineNumber>
+            <lineDescription>Földgáz rendszerhasználati díj</lineDescription>
+            <quantity>29002</quantity>
+            <unitOfMeasure>KWH</unitOfMeasure>
+          </line>
+        </invoiceLines>
+      </invoice>
+    </invoiceMain>
+  </invoiceData>
+</QueryInvoiceDataExport>
