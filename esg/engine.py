@@ -15,7 +15,7 @@ from pathlib import Path
 
 from . import llm
 from .docs import Doc, _norm, load_docs
-from .invoices import Tetel, declared_count, parse_fuel, parse_pb, parse_utility
+from .invoices import Tetel, declared_count, parse_fuel, parse_pb, parse_utility, unparsed_fuel_row
 from .sheets import col, rows_with_header
 from .util import EV_ELEJE, EV_VEGE, TARGYEV, any_date, crosses_year, fmt_hu, num, year_share
 
@@ -68,6 +68,7 @@ KERDESEK = [
 class Ctx:
     def __init__(self):
         self.anom: dict[str, list[str]] = defaultdict(list)
+        self.jelzesek: list[dict[str, str]] = []
         self.src: dict[str, list[dict]] = defaultdict(list)
         self.keplet: dict[str, str] = {}
         self.megj: dict[str, str] = {}
@@ -285,33 +286,52 @@ def fuel(docs: list[Doc], ctx: Ctx, fleet_plates: set[str], use_llm: bool) -> di
         if d.szkennelt:
             ctx.a("SZKENNELT_DOKUMENTUM", d.rel)
         items, bad = parsed[d.rel]
+        masik_ev = nem_olvashato = 0
         if bad:
             ctx.warn.setdefault("E05", f"{len(bad)} tranzakciós sort nem sikerült kiolvasni: {d.rel}")
             for b in bad:
                 ctx.s("E05", d.rel, f"NEM OLVASHATÓ SOR (ellenőrizze): {b}")
+                if ismert := unparsed_fuel_row(b):
+                    nap, mennyiseg_olvashato = ismert
+                    if nap.year != TARGYEV:
+                        masik_ev += 1
+                    elif not mennyiseg_olvashato:
+                        nem_olvashato += 1
+        per = defaultdict(float)
+        darab = defaultdict(int)
         for t in items:
             if t.kezdet and t.kezdet.year != TARGYEV:
+                if t.tipus != "nem_uzemanyag":
+                    masik_ev += 1
                 continue
             if t.tipus == "nem_uzemanyag":
                 ctx.a("NEM_UZEMANYAG_TETEL", t.doc)
                 continue
             plates.add(t.rendszam)
             tot[t.tipus] += t.mennyiseg
+            per[t.tipus] += t.mennyiseg
+            darab[t.tipus] += 1
             if t.kezdet:
                 monthly[(t.tipus, t.kezdet.month)] += t.mennyiseg
-        for t in items:
-            pass
+        if masik_ev or nem_olvashato:
+            okok = []
+            if masik_ev:
+                okok.append(f"{masik_ev} másik évre esik")
+            if nem_olvashato:
+                okok.append(f"{nem_olvashato} mennyisége nem olvasható")
+            ctx.jelzesek.append({
+                "kod": "UZEMANYAG_KIMARADT_TETEL",
+                "dokumentum": d.rel,
+                "leiras": f"{masik_ev + nem_olvashato} felismert üzemanyag-tétel kimaradt a számításból ({', '.join(okok)}). "
+                          "Ellenőrizze a kivonatot. Ha tárgyévi tétel hiányzik, töltse fel a javított kivonatot, "
+                          "majd indítsa újra a feldolgozást.",
+            })
         # forrás: dokumentumonként összesítve
-        per = defaultdict(float)
-        for t in items:
-            if t.tipus != "nem_uzemanyag" and (not t.kezdet or t.kezdet.year == TARGYEV):
-                per[t.tipus] += t.mennyiseg
         for k, v in per.items():
             fld = {"gazolaj": "E05", "benzin": "E06", "lpg_l": "E07"}.get(k)
             if fld:
-                n = sum(1 for t in items if t.tipus == k)
                 ocr = " (szkennelt, helyi OCR + mennyiség×egységár=összeg ellenőrzés)" if d.szkennelt else ""
-                ctx.s(fld, d.rel, f"{n} tankolás, összesen {fmt_hu(v, 2)} liter{ocr}", round(v, 4), "l")
+                ctx.s(fld, d.rel, f"{darab[k]} tankolás, összesen {fmt_hu(v, 2)} liter{ocr}", round(v, 4), "l")
         decl = declared_count(d.text)
         if decl and decl != len(items) and not d.szkennelt and not any(x.szkennelt for x in fdocs if x.rel != d.rel and x.rel.split("_SZKENNELT")[0] == d.rel.split("_SZKENNELT")[0]):
             ctx.warn.setdefault("E05", f"A kivonat {decl} tranzakciót jelez, {len(items)}-t olvastunk ki: {d.rel}")
@@ -793,7 +813,7 @@ def _result(base: Path, ceg: dict, docs: list[Doc], V: dict, ctx: Ctx, use_llm: 
     return {
         "ceg": {"azonosito": azon, "cegnev": ceg.get("cegnev", base.name), "arbevetel_mft": num(ceg.get("netto_arbevetel_mft")), "adatok": ceg},
         "mezok": mezok,
-        "anomaliak": anomaliak,
+        "anomaliak": anomaliak + ctx.jelzesek,
         "kerdesek": ctx.kerdesek,
         "dokumentumok": [{"dokumentum": d.rel, "tipus": d.tipus, "feldolgozas": d.feldolgozas, "szkennelt": d.szkennelt} for d in docs],
         "kimenet": {"formatum": "MKIK-ESG-2026", "ceg": azon, "ertekek": ertekek, "anomaliak": sorted(ctx.anom.keys()), "forrasok": forrasok},

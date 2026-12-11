@@ -57,6 +57,50 @@ def test_fuel_lines_and_non_fuel():
     assert kinds == ["gazolaj", "nem_uzemanyag", "benzin"] and not bad
 
 
+def test_fuel_excluded_rows_are_reported_per_statement(tmp_path, monkeypatch):
+    from esg import engine
+
+    gazolaj = doc(
+        "2025.01.01. Cegléd MNT-101 Gázolaj 43,47 l 621,48 27 016\n"
+        "2024.12.31. Cegléd MNT-101 Gázolaj ? l 621,48 27 016\n"
+        "2025.01.02. Cegléd MNT-101 Gázolaj ? l 621,48 27 016\n"
+        "2025.01.03. Cegléd MNT-101 AdBlue ? l 621,48 27 016\n"
+        "2025.01.04. Cegléd MNT-101 Gázolaj 40,0 l ?? ??\n"
+        "2025.01.05. Elszámolási időszak\n",
+        "uzemanyag", "szamlak/uzemanyag/gazolaj.pdf",
+    )
+    benzin = doc(
+        "2025.01.08. M3 Füzesabony MNT-104 Benzin 95 32,59 l 589,01 19 196\n"
+        "2026.01.08. M3 Füzesabony MNT-104 Benzin 95 32,59 l 589,01 19 196\n",
+        "uzemanyag", "szamlak/uzemanyag/benzin.pdf",
+    )
+    monkeypatch.setattr(engine, "load_docs", lambda _base: [gazolaj, benzin])
+
+    eredmeny = engine.run(str(tmp_path), use_llm=False)
+
+    kod = "UZEMANYAG_KIMARADT_TETEL"
+    jelzesek = [a for a in eredmeny["anomaliak"] if a["kod"] == kod]
+    assert len(jelzesek) == 2
+    leirasok = {a["dokumentum"]: a["leiras"] for a in jelzesek}
+    assert "1 másik évre esik" in leirasok[gazolaj.rel]
+    assert "1 mennyisége nem olvasható" in leirasok[gazolaj.rel]
+    assert "1 másik évre esik" in leirasok[benzin.rel]
+    assert "nem olvasható" not in leirasok[benzin.rel]
+    assert kod not in eredmeny["kimenet"]["anomaliak"]
+
+    ertekek = eredmeny["kimenet"]["ertekek"]
+    assert ertekek["E05"] == pytest.approx(43.47 * engine.F["gazolaj"]["kwh"] / 1000)
+    assert ertekek["E06"] == pytest.approx(32.59 * engine.F["benzin"]["kwh"] / 1000)
+    assert ertekek["G01"] == pytest.approx(
+        (43.47 * engine.F["gazolaj"]["kgco2e"] + 32.59 * engine.F["benzin"]["kgco2e"]) / 1000
+    )
+    mezok = {m["id"]: m for m in eredmeny["mezok"]}
+    for mezo, forras, liter in (("E05", gazolaj.rel, 43.47), ("E06", benzin.rel, 32.59)):
+        osszegzes, = [f for f in mezok[mezo]["forrasok"] if f["dokumentum"] == forras and f["egyseg"] == "l"]
+        assert osszegzes["ertek"] == pytest.approx(liter)
+        assert osszegzes["reszlet"].startswith("1 tankolás,")
+
+
 def test_ocr_repair_checksum():
     t = repair_ocr_fuel_line(doc("", "uzemanyag"), "2025.08.02. (Győr, Fehérvári út MNT-302 Gázolaj 339841 61408 — (208691.")
     assert t and t.mennyiseg == pytest.approx(339.84)

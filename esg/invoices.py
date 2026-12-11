@@ -148,9 +148,24 @@ def product_kind(p: str) -> str:
     return "nem_uzemanyag"
 
 
+_FUEL_DATE = r"\d{4}\.\d{2}\.\d{2}"
 FUEL_LINE = re.compile(
-    rf"^(\d{{4}}\.\d{{2}}\.\d{{2}}\.?)\s+(.*?)\s+({PLATE})\s+(.+?)\s+({NUM_RE})\s*(l|L|liter|kg|db)\b\s+({NUM_RE})\s+({NUM_RE})\s*$"
+    rf"^({_FUEL_DATE}\.?)\s+(.*?)\s+({PLATE})\s+(.+?)\s+({NUM_RE})\s*(l|L|liter|kg|db)\b\s+({NUM_RE})\s+({NUM_RE})\s*$"
 )
+_FUEL_PREFIX = re.compile(rf"^\(?({_FUEL_DATE})\.?\s+.*?\s+(?:{PLATE})\s+(.+)$")
+_FUEL_PRODUCT = re.compile(r"\b(?:gazolaj|dizel|diesel|benzin|lpg|autogaz)\b")
+_FUEL_QUANTITY = re.compile(rf"(?<!\S)(?:{NUM_RE})\s*(?:l|liter|kg)\b", re.I)
+
+
+def unparsed_fuel_row(line: str) -> tuple[date, bool] | None:
+    """Egy felismerhető sikertelen tankolási sor dátuma és a mennyiség olvashatósága."""
+    match = _FUEL_PREFIX.match(line)
+    if not match or (nap := hu_date(match[1])) is None:
+        return None
+    termek_es_adatok = _norm(match[2])
+    if not _FUEL_PRODUCT.search(termek_es_adatok) or product_kind(termek_es_adatok) == "nem_uzemanyag":
+        return None
+    return nap, _FUEL_QUANTITY.search(match[2]) is not None
 
 
 def parse_fuel_text(doc: Doc, text: str) -> tuple[list[Tetel], list[str]]:
@@ -158,7 +173,7 @@ def parse_fuel_text(doc: Doc, text: str) -> tuple[list[Tetel], list[str]]:
     items, bad = [], []
     for raw in text.splitlines():
         l = raw.strip()
-        if not re.match(r"^\(?\d{4}\.\d{2}\.\d{2}", l):
+        if not re.match(rf"^\(?{_FUEL_DATE}", l):
             continue
         m = FUEL_LINE.match(l)
         if not m:
