@@ -3,6 +3,7 @@ NAV-import, munkamenetenkénti kérdőívsablon. Új végpontok egy külön rout
 from __future__ import annotations
 
 import json
+from pathlib import PurePosixPath
 import shutil
 from datetime import datetime
 from typing import Any
@@ -135,7 +136,7 @@ def ugyfelek():
         if not munkamenet._SID.match(d.name) or not (d / "allapot.json").exists():
             continue
         try:
-            a = json.loads((d / "allapot.json").read_text(encoding="utf-8"))
+            a = munkamenet.allapot(d.name)  # titkosított állapotfájl
         except Exception:
             continue
         e = a.get("eredmeny") or {}
@@ -154,8 +155,7 @@ def ugyfelek():
 
 @router.delete("/api/ugyfelek/{sid}")
 def ugyfel_torles(sid: str):
-    shutil.rmtree(munkamenet.mappa(sid))
-    return {"ok": True}
+    return {"ok": munkamenet.torol(sid)}
 
 
 # --------------------------------------------------------------------------
@@ -191,11 +191,12 @@ async def nav_feltoltes(sid: str = Form(...), file: UploadFile = File(...)):
     except ValueError as ex:
         raise HibasKeres(f"Nem NAV Online Számla XML: {ex}") from ex
     nev = munkamenet.biztonsagos_ut(file.filename or "nav_export.xml")
-    cel = munkamenet.ceg_mappa(sid) / "nav" / (nev.name if nev else "nav_export.xml")
+    cel = PurePosixPath("nav") / (nev.name if nev else "nav_export.xml")
     if cel.suffix.lower() != ".xml":
         cel = cel.with_suffix(".xml")
-    cel.parent.mkdir(parents=True, exist_ok=True)
-    cel.write_bytes(tartalom)
+    # titkosítva a cég gyökérmappájába (a feldolgozás ideiglenesen visszafejti)
+    rel = munkamenet.ceg_mappa(sid).relative_to(munkamenet.mappa(sid) / "ceg")
+    munkamenet._titkos_ment(sid, PurePosixPath(rel.as_posix()) / cel, tartalom)
     a = munkamenet.allapot(sid)
     a.pop("jovahagyas", None)
     munkamenet.allapot_ment(sid, a)

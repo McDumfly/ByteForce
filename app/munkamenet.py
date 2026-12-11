@@ -1,68 +1,164 @@
-"""Munkamenetek: minden feltöltés a ./munka/<azonosító>/ mappába kerül, a gépen marad."""
+"""Munkamenetek: minden feltöltés a ./munka/<azonosító>/ mappába kerül, a gépen marad – TITKOSÍTVA.
+
+Védelem:
+- azonosító: 128 bites véletlen (secrets), szigorú formátum-ellenőrzés (nincs útvonal-bejárás);
+- minden feltöltött fájl és az állapot AES-256-GCM-mel titkosítva (esg/titkositas.py), mappák 0700, fájlok 0600;
+- feldolgozáskor egy privát (0700) ideiglenes mappába fejtjük vissza, amit a futás után azonnal törlünk;
+- megőrzés: ESG_MEGORZES_ORA (alapból 24) óra után automatikus törlés; „Adataim végleges törlése” gomb.
+"""
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
+import os
 import re
+import secrets
 import shutil
-import uuid
+import tempfile
+import time
 import zipfile
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
+from esg.titkositas import titkos_ir, titkos_olvas
+
 from . import config
 
-_SID = re.compile(r"^[a-f0-9]{32}$")
+_SID = re.compile(r"\A[a-f0-9]{32}\Z")
+
+# Feltöltési korlátok
+MAX_FAJL_DB = int(os.environ.get("ESG_MAX_FAJL_DB", "2000"))
+MAX_FAJL_MERET = 50 * 1024 * 1024          # egy fájl legfeljebb 50 MB
+MAX_KIBONTOTT = 500 * 1024 * 1024          # ZIP kibontva összesen legfeljebb 500 MB (zip-bomba ellen)
+MAX_TOMORITESI_ARANY = 200                 # gyanúsan jól tömörített nagy bejegyzés elutasítása
+ENGEDETT_KITERJESZTES = {".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".webp", ".xlsx", ".xlsm",
+                         ".json", ".xml", ".csv"}
+_MAGIC = {
+    ".pdf": (b"%PDF-",),
+    ".xlsx": (b"PK\x03\x04",), ".xlsm": (b"PK\x03\x04",),
+    ".png": (b"\x89PNG\r\n\x1a\n",),
+    ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",),
+    ".tif": (b"II*\x00", b"MM\x00*"), ".tiff": (b"II*\x00", b"MM\x00*"),
+    ".webp": (b"RIFF",),
+}
 
 
 class HibasKeres(ValueError):
     """Felhasználónak szóló (magyar) hibaüzenet."""
 
 
+def _privat_mappa(p: Path) -> Path:
+    p.mkdir(parents=True, exist_ok=True)
+    os.chmod(p, 0o700)
+    return p
+
+
+def ervenyes_sid(sid) -> bool:
+    return isinstance(sid, str) and bool(_SID.match(sid))
+
+
 def uj() -> str:
-    sid = uuid.uuid4().hex
-    (config.MUNKA / sid / "ceg").mkdir(parents=True, exist_ok=True)
+    _privat_mappa(config.MUNKA)
+    sid = secrets.token_hex(16)  # 128 bit
+    _privat_mappa(config.MUNKA / sid)
+    _privat_mappa(config.MUNKA / sid / "ceg")
     allapot_ment(sid, {"letrehozva": datetime.now().isoformat(timespec="seconds"),
-                       "valaszok": {}, "felulbiralasok": {}, "eredmeny": None})
+                       "valaszok": {}, "felulbiralasok": {}, "eredmeny": None,
+                       "ai_hozzajarulas": None, "adatkezelesi_naplo": []})
     return sid
 
 
 def mappa(sid: str) -> Path:
-    if not sid or not _SID.match(sid) or not (config.MUNKA / sid).is_dir():
+    if not ervenyes_sid(sid) or not (config.MUNKA / sid).is_dir():
         raise HibasKeres("Ismeretlen munkamenet – kérjük, töltse fel újra a dokumentumokat.")
     return config.MUNKA / sid
 
 
 def allapot(sid: str) -> dict:
-    return json.loads((mappa(sid) / "allapot.json").read_text(encoding="utf-8"))
+    return json.loads(titkos_olvas(mappa(sid) / "allapot.json", sid.encode()).decode("utf-8"))
 
 
 def allapot_ment(sid: str, a: dict) -> None:
-    p = config.MUNKA / sid / "allapot.json"
-    p.write_text(json.dumps(a, ensure_ascii=False, indent=1), encoding="utf-8")
+    if not ervenyes_sid(sid):
+        raise HibasKeres("Ismeretlen munkamenet.")
+    titkos_ir(config.MUNKA / sid / "allapot.json", json.dumps(a, ensure_ascii=False).encode("utf-8"), sid.encode())
+
+
+def torol(sid: str) -> bool:
+    """A munkamenet végleges törlése: fájlok, állapot, AI-gyorsítótár, napló."""
+    p = mappa(sid)
+    shutil.rmtree(p, ignore_errors=True)
+    return not p.exists()
+
+
+def lejart_torlese(ora: float | None = None) -> int:
+    """A megőrzési időnél (ESG_MEGORZES_ORA, alapból 24 óra) régebbi munkamenetek törlése."""
+    ora = float(os.environ.get("ESG_MEGORZES_ORA", "24")) if ora is None else ora
+    hatar = time.time() - ora * 3600
+    db = 0
+    if not config.MUNKA.is_dir():
+        return 0
+    for d in config.MUNKA.iterdir():
+        if d.is_dir() and ervenyes_sid(d.name) and d.stat().st_mtime < hatar:
+            shutil.rmtree(d, ignore_errors=True)
+            db += 1
+    return db
 
 
 def biztonsagos_ut(rel: str) -> PurePosixPath | None:
-    """Relatív útvonal tisztítása (nincs '..', nincs abszolút út)."""
+    """Relatív útvonal ellenőrzése. Útvonal-bejárás / abszolút út → HibasKeres; rejtett fájl → None (kihagyjuk)."""
+    if "\x00" in rel:
+        raise HibasKeres("Érvénytelen fájlnév.")
     rel = rel.replace("\\", "/")
-    parts = [p for p in PurePosixPath(rel).parts if p not in ("", ".", "/")]
-    if not parts or any(p == ".." for p in parts) or parts[0].endswith(":"):
+    if rel.startswith("/") or re.match(r"^[A-Za-z]:", rel):
+        raise HibasKeres(f"Abszolút útvonal nem tölthető fel: {rel[:80]}")
+    parts = [p for p in PurePosixPath(rel).parts if p not in ("", ".")]
+    if any(p == ".." for p in parts):
+        raise HibasKeres(f"Érvénytelen útvonal a feltöltésben (útvonal-bejárás): {rel[:80]}")
+    if not parts:
         return None
-    if any(p.startswith(".") or p == "__MACOSX" for p in parts):  # rejtett fájlok, macOS szemét
+    if any(p.startswith(".") or p == "__MACOSX" or p.startswith("~$") for p in parts):  # rejtett fájlok, macOS szemét
         return None
     return PurePosixPath(*parts)
+
+
+def tartalom_ellenoriz(ut: PurePosixPath, tartalom: bytes) -> bool:
+    """Engedett kiterjesztés + a tartalom eleje (magic bytes) egyezik-e a kiterjesztéssel."""
+    ext = ut.suffix.lower()
+    if ext not in ENGEDETT_KITERJESZTES:
+        return False
+    if len(tartalom) > MAX_FAJL_MERET:
+        raise HibasKeres(f"Túl nagy fájl (legfeljebb 50 MB): {ut.name}")
+    if ext in _MAGIC and not tartalom.startswith(_MAGIC[ext]):
+        return False
+    if ext == ".webp" and tartalom[8:12] != b"WEBP":
+        return False
+    return True
+
+
+def _titkos_ment(sid: str, ut: PurePosixPath, tartalom: bytes) -> None:
+    gyoker = mappa(sid) / "ceg"
+    cel = gyoker / ut
+    if not cel.resolve().is_relative_to(gyoker.resolve()):
+        raise HibasKeres("Érvénytelen útvonal.")
+    if sum(1 for p in gyoker.rglob("*") if p.is_file()) >= MAX_FAJL_DB:
+        raise HibasKeres(f"Túl sok fájl (legfeljebb {MAX_FAJL_DB}).")
+    for sz in reversed(cel.relative_to(gyoker).parents):
+        _privat_mappa(gyoker / sz)
+    titkos_ir(cel, tartalom, sid.encode())
 
 
 def fajl_ment(sid: str, rel: str, tartalom: bytes) -> None:
     ut = biztonsagos_ut(rel)
     if ut is None:
         return
-    cel = mappa(sid) / "ceg" / ut
     if ut.suffix.lower() == ".zip":
         _zip_kibont(sid, tartalom, ut.parent)
         return
-    cel.parent.mkdir(parents=True, exist_ok=True)
-    cel.write_bytes(tartalom)
+    if not tartalom_ellenoriz(ut, tartalom):
+        return  # nem engedett típus vagy a tartalom nem egyezik a kiterjesztéssel → kihagyjuk
+    _titkos_ment(sid, ut, tartalom)
 
 
 def _zip_kibont(sid: str, tartalom: bytes, alap: PurePosixPath) -> None:
@@ -71,29 +167,46 @@ def _zip_kibont(sid: str, tartalom: bytes, alap: PurePosixPath) -> None:
         zf = zipfile.ZipFile(io.BytesIO(tartalom))
     except zipfile.BadZipFile as e:
         raise HibasKeres("A ZIP-fájl sérült, nem lehet kibontani.") from e
-    for info in zf.infolist():
-        if info.is_dir():
-            continue
+    infok = [i for i in zf.infolist() if not i.is_dir()]
+    if len(infok) > MAX_FAJL_DB:
+        raise HibasKeres(f"A ZIP túl sok fájlt tartalmaz (legfeljebb {MAX_FAJL_DB}).")
+    if sum(i.file_size for i in infok) > MAX_KIBONTOTT:
+        raise HibasKeres("A ZIP kibontva túl nagy (legfeljebb 500 MB).")
+    ellenorzott = []
+    for info in infok:  # először MINDEN bejegyzést ellenőrzünk, csak utána bontunk ki
+        if (info.external_attr >> 16) & 0o170000 == 0o120000:
+            raise HibasKeres(f"A ZIP szimbolikus linket tartalmaz, ezt nem bontjuk ki: {info.filename[:80]}")
+        if info.compress_size and info.file_size > 10 * 1024 * 1024 and info.file_size / info.compress_size > MAX_TOMORITESI_ARANY:
+            raise HibasKeres("A ZIP gyanúsan tömörített (zip-bomba?), nem bontjuk ki.")
+        if info.file_size > MAX_FAJL_MERET:
+            raise HibasKeres(f"Túl nagy fájl a ZIP-ben (legfeljebb 50 MB): {info.filename[:80]}")
         ut = biztonsagos_ut(info.filename)
-        if ut is None:
-            continue
-        cel = mappa(sid) / "ceg" / alap / ut
-        cel.parent.mkdir(parents=True, exist_ok=True)
-        cel.write_bytes(zf.read(info))
+        if ut is not None:
+            ellenorzott.append((info, ut))
+    osszes = 0
+    for info, ut in ellenorzott:
+        with zf.open(info) as f:
+            adat = f.read(MAX_FAJL_MERET + 1)  # a valós méretet is korlátozzuk (hamis fejléc ellen)
+        osszes += len(adat)
+        if len(adat) > MAX_FAJL_MERET or osszes > MAX_KIBONTOTT:
+            raise HibasKeres("A ZIP kibontva túl nagy.")
+        if tartalom_ellenoriz(alap / ut, adat):
+            _titkos_ment(sid, alap / ut, adat)
 
 
 def mintaceg_masol(sid: str, nev: str) -> None:
     forras = config.MINTACEGEK / nev
-    if "/" in nev or ".." in nev or not forras.is_dir():
+    if "/" in nev or "\\" in nev or ".." in nev or not forras.is_dir():
         raise HibasKeres("Nincs ilyen mintacég.")
-    cel = mappa(sid) / "ceg" / nev
     # A tulajdonosi_valaszok.md-t szándékosan NEM másoljuk: azt a cégvezető mondja el a kérdésekre.
-    shutil.copytree(forras, cel, dirs_exist_ok=True, ignore=shutil.ignore_patterns("tulajdonosi_valaszok.md", ".*"))
+    for p in sorted(forras.rglob("*")):
+        if p.is_file() and not p.is_symlink() and p.name != "tulajdonosi_valaszok.md" and not p.name.startswith("."):
+            ut = PurePosixPath(nev, *p.relative_to(forras).parts)
+            if ut.suffix.lower() in ENGEDETT_KITERJESZTES:
+                _titkos_ment(sid, ut, p.read_bytes())
 
 
-def ceg_mappa(sid: str) -> Path:
-    """A cég gyökérmappája: ahol a 00_cegadatok.json van (ha van), különben a feltöltés gyökere."""
-    gyoker = mappa(sid) / "ceg"
+def _ceg_gyoker(gyoker: Path) -> Path:
     talalat = sorted(gyoker.rglob("00_cegadatok.json"), key=lambda p: len(p.parts))
     if talalat:
         return talalat[0].parent
@@ -102,6 +215,33 @@ def ceg_mappa(sid: str) -> Path:
     if len(elemek) == 1 and elemek[0].is_dir():
         return elemek[0]
     return gyoker
+
+
+def ceg_mappa(sid: str) -> Path:
+    """A cég gyökérmappája a (titkosított) tárolóban: ahol a 00_cegadatok.json van, különben a feltöltés gyökere."""
+    return _ceg_gyoker(mappa(sid) / "ceg")
+
+
+@contextlib.contextmanager
+def feldolgozo_mappa(sid: str):
+    """A titkosított fájlok visszafejtése egy privát (0700) ideiglenes mappába a feldolgozás idejére; utána azonnal törlés."""
+    gyoker = mappa(sid) / "ceg"
+    td = Path(tempfile.mkdtemp(prefix="esg_"))  # mkdtemp: 0700
+    try:
+        for p in gyoker.rglob("*"):
+            if p.is_file() and not p.is_symlink():
+                cel = td / p.relative_to(gyoker)
+                cel.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+                fd = os.open(cel, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                with os.fdopen(fd, "wb") as h:
+                    h.write(titkos_olvas(p, sid.encode()))
+        yield _ceg_gyoker(td)
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+
+
+def ai_cache_mappa(sid: str) -> Path:
+    return mappa(sid) / "ai_cache"
 
 
 def fajl_lista(sid: str) -> list[str]:

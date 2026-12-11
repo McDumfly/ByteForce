@@ -67,6 +67,14 @@ def _ai_sor(eredmeny: dict) -> str:
     s = AI_SZOVEG.get(ai.get("szolgaltato", "nincs"), "")
     if ai.get("modell"):
         s += f" Modell: {ai['modell']}."
+    # Adatkezelési napló (tartalom nélkül): mi került harmadik félhez
+    naplo = [n for n in (eredmeny.get("adatkezelesi_naplo") or []) if n.get("kuldve")]
+    if naplo:
+        s += f" Adatkezelési napló – {len(naplo)} külső AI-hívás: " + "; ".join(
+            f"{n['ido']} {n['host']} ({n['modell']}) – {n['dokumentum']}: {n['mi']}, {n['bajt']} bájt, sha256 {','.join(n['sha256'])}"
+            for n in naplo[:30]) + "."
+    else:
+        s += " Adatkezelési napló: harmadik félhez nem került adat."
     return s
 
 

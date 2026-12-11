@@ -5,6 +5,7 @@ A nyelvi modell (ha be van kapcsolva) csak olyan szkennelt sorokat olvas ki, ame
 """
 from __future__ import annotations
 
+import contextvars
 import json
 import os
 import re
@@ -249,7 +250,8 @@ def fuel(docs: list[Doc], ctx: Ctx, fleet_plates: set[str], use_llm: bool) -> di
         from concurrent.futures import ThreadPoolExecutor
         scans = [d for d in fdocs if d.szkennelt]
         with ThreadPoolExecutor(4) as ex:
-            for d, rows in zip(scans, ex.map(lambda d: llm.fuel_lines_from_image(d, ["*"]), scans)):
+            ctx0 = contextvars.copy_context()  # az engedély és a napló a szálakban is érvényes
+            for d, rows in zip(scans, ex.map(lambda d: ctx0.copy().run(llm.fuel_lines_from_image, d, ["*"]), scans)):
                 llm_rows[d.rel] = rows
     key = lambda t: (round(t.extra.get("osszeg") or 0), round(t.mennyiseg, 2))
     parsed = {}
@@ -367,11 +369,20 @@ def kiugro(series: dict[str, list[tuple[str, float, str]]], ctx: Ctx):
                 ctx.a("KIUGRO_ERTEK", f"{name} – {label}: {fmt_hu(v, 0)} (medián {fmt_hu(med, 0)}) – {doc}")
 
 
-def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = None) -> dict:
+def run(company_dir: str, answers: dict | None = None, use_llm: bool | None = None, ai: "llm.AIKornyezet | None" = None) -> dict:
+    """use_llm: a felhasználó engedélyezte-e az AI-kiolvasást (alapból NEM; None → ESG_AI_ENGEDELY=1 környezeti változó).
+    ai: opcionális AI-környezet (munkamenetenkénti gyorsítótár, adatkezelési napló)."""
+    if use_llm is None:
+        use_llm = os.environ.get("ESG_AI_ENGEDELY") == "1"
+    k = ai or llm.AIKornyezet()
+    k.engedely = bool(use_llm) and llm.konfiguralt()
+    with llm.engedely(k):
+        return _run(company_dir, answers, k.engedely)
+
+
+def _run(company_dir: str, answers: dict | None, use_llm: bool) -> dict:
     base = Path(company_dir)
     answers = {k: v for k, v in (answers or {}).items() if v is not None and v != ""}
-    if use_llm is None:
-        use_llm = llm.enabled()
     docs = load_docs(base)
     ceg = _cegadatok(base)
     ctx = Ctx()
