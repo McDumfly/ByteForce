@@ -236,7 +236,7 @@ def test_elteres_jelzes_letoltes_elott_de_nem_tilt(kliens):
     lepes4 = html[html.index('id="lepes-4"'):]
     assert lepes4.index('id="elteres-figyelmeztetes"') < lepes4.index('id="jovahagyas"') < lepes4.index('id="letoltes-gep"')
     js = (Path(__file__).resolve().parents[1] / "app" / "static" / "app.js").read_text(encoding="utf-8")
-    assert "function rajzElteresFigyelmeztetes" in js and 'A.szuro = "minta"' in js
+    assert "function rajzElteresFigyelmeztetes" in js and 'szuroBeallit("elteres")' in js
     sid = kliens.post("/api/ceg", data={"mintaceg": CEGEK["01"]}).json()["sid"]
     e = kliens.post("/api/feldolgozas", json={"sid": sid}).json()
     assert e["referencia"]["elteresek"]  # megválaszolatlan kérdés miatt eltér
