@@ -171,19 +171,39 @@ def export_vsme_xlsx(sid: str):
 
 @router.get("/api/export/vsme_efrag")
 def export_vsme_efrag(sid: str):
-    from esg.efrag_template import fill_official_template
-
     m = _main()
     eredmeny = m._kesz(sid)
+    kitoltott = _efrag_workbook(eredmeny)
+    return m._letoltes(kitoltott, m._fajlnev(eredmeny, "EFRAG-VS-2.0.1.xlsx"),
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+def _efrag_workbook(eredmeny: dict) -> bytes:
+    from esg.efrag_template import fill_official_template
+
     sablon = config.ROOT / "config" / "efrag" / "VS-Digital-Template-2.0.1.xlsx"
     try:
-        kitoltott = fill_official_template(sablon.read_bytes(), eredmeny)
+        return fill_official_template(sablon.read_bytes(), eredmeny)
     except OSError as exc:
         raise HibasKeres("A helyi EFRAG Excel-sablon jelenleg nem érhető el.") from exc
     except ValueError as exc:
         raise HibasKeres(str(exc)) from exc
-    return m._letoltes(kitoltott, m._fajlnev(eredmeny, "EFRAG-VS-2.0.1.xlsx"),
-                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+@router.get("/api/export/vsme_efrag_xbrl")
+def export_vsme_efrag_xbrl(sid: str):
+    from fastapi.responses import JSONResponse
+    from esg.efrag_xbrl import EfragUnavailable, EfragValidationError, export_validated
+
+    m = _main()
+    eredmeny = m._kesz(sid)
+    try:
+        adat = export_validated(_efrag_workbook(eredmeny))
+    except EfragUnavailable as exc:
+        return JSONResponse({"hiba": str(exc)}, status_code=503)
+    except EfragValidationError as exc:
+        return JSONResponse({"hiba": str(exc)}, status_code=422)
+    return m._letoltes(adat, m._fajlnev(eredmeny, "EFRAG-inline-xbrl.html"), "text/html")
 
 
 @router.get("/api/export/xbrl")

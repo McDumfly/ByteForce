@@ -38,3 +38,31 @@ def test_hivatalos_sablon_api_letoltes(kliens):
         assert workbook["Environmental Disclosures"]["G5"].value == 57.125
     finally:
         workbook.close()
+
+
+def test_hivatalos_xbrl_kulon_jelzi_a_hianyzo_konvertert(kliens, monkeypatch):
+    monkeypatch.delenv("EFRAG_CONVERTER", raising=False)
+    response = kliens.get("/api/export/vsme_efrag_xbrl", params={"sid": "pelda"})
+    assert response.status_code == 503
+    assert "konverter" in response.json()["hiba"]
+
+
+def test_a_konverter_altal_elutasitott_xbrl_nem_toltheto_le(kliens, monkeypatch):
+    from esg import efrag_xbrl
+    import subprocess
+
+    def sikertelen_konverzio(*args, **kwargs):
+        source, target = args[0][3:5]
+        from pathlib import Path
+        assert Path(source).read_bytes().startswith(b"PK")
+        Path(target).write_bytes(b"<html>not validated</html>")
+        return subprocess.CompletedProcess(args[0], 0,
+                                          'EFRAG_RESULT={"valid":false,"errors":["Missing identifier"]}', "")
+
+    from pathlib import Path
+    monkeypatch.setenv("EFRAG_CONVERTER", str(Path(__file__)))
+    monkeypatch.setenv("EFRAG_TAXONOMY", str(Path(__file__).parent))
+    monkeypatch.setattr(efrag_xbrl.subprocess, "run", sikertelen_konverzio)
+    response = kliens.get("/api/export/vsme_efrag_xbrl", params={"sid": "pelda"})
+    assert response.status_code == 422
+    assert response.json()["hiba"] == "Missing identifier"

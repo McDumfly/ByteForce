@@ -705,11 +705,46 @@ async function visszaallit(id) {
 }
 
 // ---------------------------------------------------------------- 4. letöltés
+async function efragXbrlLetoltes(ev) {
+  ev.preventDefault();
+  const link = ev.currentTarget;
+  if (link.dataset.pending) return;
+  link.dataset.pending = "1";
+  hiba(null);
+  tolt(true, "XBRL készítése és ellenőrzése…");
+  try {
+    const response = await fetch(link.href, { credentials: "same-origin" });
+    if (!response.ok) {
+      const adat = await response.json().catch(() => ({}));
+      throw new Error(adat.hiba || "A hivatalos XBRL-export sikertelen.");
+    }
+    if ((response.headers.get("Content-Type") || "").includes("json")) {
+      throw new Error("Az export nem adott letölthető XBRL-fájlt.");
+    }
+    const nev = /filename="([^"]+)"/i.exec(response.headers.get("Content-Disposition") || "")?.[1];
+    const url = URL.createObjectURL(await response.blob());
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nev || "EFRAG-inline-xbrl.html";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  } catch (e) {
+    hiba(e.message);
+  } finally {
+    delete link.dataset.pending;
+    tolt(false);
+  }
+}
+
 function rajzolLetoltes() {
-  const url = { pdf: "/api/export/pdf", kerdoiv: "/api/export/kerdoiv?formatum=pdf", "kerdoiv-xlsx": "/api/export/kerdoiv?formatum=xlsx", json: "/api/export/json", csv: "/api/export/csv" };
+  const url = { pdf: "/api/export/pdf", kerdoiv: "/api/export/kerdoiv?formatum=pdf", "kerdoiv-xlsx": "/api/export/kerdoiv?formatum=xlsx", json: "/api/export/json", csv: "/api/export/csv",
+    "vsme-efrag": "/api/export/vsme_efrag", "vsme-efrag-xbrl": "/api/export/vsme_efrag_xbrl" };
   document.querySelectorAll("[data-export]").forEach((a) => {
     const u = url[a.dataset.export];
     a.href = `${u}${u.includes("?") ? "&" : "?"}sid=${encodeURIComponent(A.sid)}`;
+    if (a.dataset.export === "vsme-efrag-xbrl") a.onclick = efragXbrlLetoltes;
   });
   $("#kerdoiv-elonezet").innerHTML = (A.eredmeny.kerdoiv || []).map((s) => `<tr>
     <td class="mutato-azon">${esc(s.id)}</td><td>${esc(s.kerdes)}</td>
