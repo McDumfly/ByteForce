@@ -1,4 +1,4 @@
-/* esgs (ESG segéd) – világos, letisztult felület. Egy kiemelőszín (zöld), az állapotot pont jelzi: zöld = rendben, piros = hiányzik, narancs = nézze meg.
+/* ESG Partner – világos, letisztult felület. Egy kiemelőszín (zöld), az állapotot pont jelzi: zöld = rendben, piros = hiányzik, narancs = nézze meg.
    Nincs külső forrás (CSP). WCAG 2.2 AA: kontraszt, látható fókusz, 44 px-es célterület, csökkentett mozgás. */
 :root {
   --bg: #f5f5f7;
@@ -47,7 +47,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .fej-sor, .ai-sor { max-width: 720px; margin-left: auto; margin-right: auto; padding-left: 20px; padding-right: 20px; }
 .fej-sor { padding-top: max(12px, env(safe-area-inset-top)); padding-bottom: 4px; }
 .fej-sor { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.logo { color: var(--tinta); text-decoration: none; font-weight: 700; font-size: 22px; letter-spacing: -.04em; }
+.logo { color: var(--tinta); text-decoration: none; font-weight: 700; font-size: 21px; letter-spacing: -.03em; white-space: nowrap; }
 .logo { display: inline-flex; align-items: center; gap: 8px; }
 .logo-jel { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: var(--fo); color: #fff; margin-right: 2px; }
 .logo-jel svg { width: 18px; height: 18px; stroke-width: 2.4; }
@@ -308,6 +308,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .25); backdrop-filter: blur(6px); -
 @media (max-width: 640px) {
   .oldal, .fej-sor, .ai-sor { padding-left: 16px; padding-right: 16px; }
   .logo span, .csak-szeles { display: none; }
+  .logo { font-size: 19px; gap: 7px; }
+  .logo-jel { width: 28px; height: 28px; }
   .fej-jobb { gap: 2px; }
   .kor-gomb { width: 40px; height: 40px; }
   .ai-sor { font-size: 12px; }

@@ -29,7 +29,7 @@ class Biztonsag(BaseHTTPMiddleware):
         jelszo = os.environ.get("ESG_JELSZO")
         if jelszo and not _jelszo_ok(request.headers.get("authorization", ""), jelszo):
             return Response("Bejelentkezés szükséges.", status_code=401,
-                            headers={"WWW-Authenticate": 'Basic realm="esgs", charset="UTF-8"', **FEJLECEK})
+                            headers={"WWW-Authenticate": 'Basic realm="ESG Partner", charset="UTF-8"', **FEJLECEK})
         valasz = await call_next(request)
         for k, v in FEJLECEK.items():
             valasz.headers.setdefault(k, v)

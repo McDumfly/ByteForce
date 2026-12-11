@@ -57,7 +57,7 @@ def _lekerdez(adatkeszlet: str, **szurok) -> dict:
     if kulcs in cache and time.time() - cache[kulcs]["ido"] < CACHE_IDO:
         return cache[kulcs]["adat"]
     try:
-        r = httpx.get(f"{API}/{adatkeszlet}", params=params, timeout=30, headers={"User-Agent": "esgs"})
+        r = httpx.get(f"{API}/{adatkeszlet}", params=params, timeout=30, headers={"User-Agent": "ESG-Partner"})
         r.raise_for_status()
         adat = r.json()
     except (httpx.HTTPError, ValueError) as e:

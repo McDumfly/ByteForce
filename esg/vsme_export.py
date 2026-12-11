@@ -81,7 +81,7 @@ def vsme_xlsx(eredmeny: dict) -> bytes:
     for sor in (["VSME alapmodul – digitális sablon (egyszerűsített)"], [MEGJEGYZES], [],
                 ["Cégnév", ceg.get("cegnev", "")], ["Adószám", _adoszam(eredmeny)],
                 ["Időszak", f"{IDOSZAK[0]} – {IDOSZAK[1]}"], ["Fogalom-névtér", NAMESPACE],
-                [], ["Készült az esgs (ESG segéd) eszközzel; az értékek forrása az MKIK-ESG-2026 mezők."]):
+                [], ["Készült az ESG Partner eszközzel; az értékek forrása az MKIK-ESG-2026 mezők."]):
         ws.append(sor)
     ws["A1"].font = Font(bold=True, size=14)
     ws.column_dimensions["A"].width = 22

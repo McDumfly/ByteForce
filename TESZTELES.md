@@ -1,4 +1,4 @@
-# Tesztelési útmutató – esgs (ESG segéd)
+# Tesztelési útmutató – ESG Partner
 
 Kb. 20 perc alatt végig lehet menni rajta. Minden pontnál az áll, mit csinálj, és mit kell látnod.
 Ha valami nem úgy működik, írd fel: melyik pont, mit csináltál, mit láttál (képernyőkép jól jön).

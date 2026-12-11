@@ -1,4 +1,4 @@
-// esgs (ESG segéd) – egyoldalas felület (vanilla JS, külső függőség nélkül).
+// ESG Partner – egyoldalas felület (vanilla JS, külső függőség nélkül).
 // 1. dokumentumok → 2. kérdések → 3. ellenőrzés → 4. jóváhagyás és letöltés.
 // A 3. lépés tetején a „Teendők” lista mindig megmondja, mi hiányzik, és egy koppintással odavisz.
 "use strict";
@@ -739,7 +739,7 @@ function kalauzZar() { tarol("esg_kalauz", "1"); $("#kalauz").close(); }
 // ---------------------------------------------------------------- indulás
 function frissit() {
   const nev = A.eredmeny?.ceg?.cegnev;
-  document.title = nev ? `${nev} – esgs` : "esgs – ESG segéd KKV-knak";
+  document.title = nev ? `${nev} – ESG Partner` : "ESG Partner – fenntarthatósági jelentés KKV-knak";
   adatChip(); lepesSav(); if (A.eredmeny && A.eredmeny._demo) toast("DEMÓ-üzem: a számítási motor nincs bekötve.", true); }
 async function indul() {
   dialogusok(); fogalmak(); feltoltesBeallit();
