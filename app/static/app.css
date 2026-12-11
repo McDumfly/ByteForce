@@ -228,7 +228,7 @@ label.gomb:focus-within { outline: 3px solid var(--kek); outline-offset: 3px; }
 
 .anomalia-blokk { margin-bottom: 18px; }
 .anomalia-fej { display: flex; align-items: center; gap: 10px; font-weight: 720; margin-bottom: 10px; }
-.anomaliak { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.anomaliak { align-items: start; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
 .anomalia { display: flex; gap: 12px; padding: 16px; border-radius: 16px; background: var(--sarga-hal); border: 1px solid var(--sarga-vonal); animation: belep .5s var(--sima) both; }
 .anomalia svg { color: var(--sarga); margin-top: 2px; }
 .anomalia p { font-weight: 650; color: #4a3200; }
@@ -312,7 +312,7 @@ label.gomb:focus-within { outline: 3px solid var(--kek); outline-offset: 3px; }
 .jovahagy-urlap { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; flex: 1 1 100%; }
 .jovahagy-urlap .bemenet { flex: 1 1 240px; }
 .letoltesek { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; }
-.letolt { position: relative; display: flex; gap: 16px; align-items: flex-start; padding: 20px; border-radius: 18px; border: 1px solid var(--vonal); background: var(--felulet); text-decoration: none; color: inherit; box-shadow: var(--arnyek); transition: transform .25s var(--rugo), box-shadow .25s, border-color .25s; animation: belep .5s var(--sima) both; }
+.letolt { position: relative; display: flex; gap: 16px; align-items: flex-start; padding: 20px 44px 20px 20px; border-radius: 18px; border: 1px solid var(--vonal); background: var(--felulet); text-decoration: none; color: inherit; box-shadow: var(--arnyek); transition: transform .25s var(--rugo), box-shadow .25s, border-color .25s; animation: belep .5s var(--sima) both; }
 .letolt:hover { transform: translateY(-4px); border-color: var(--fo); box-shadow: var(--arnyek-nagy); }
 .letolt-ikon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; flex: none; color: #fff; }
 .letolt-ikon svg { width: 24px; height: 24px; }
@@ -326,7 +326,7 @@ label.gomb:focus-within { outline: 3px solid var(--kek); outline-offset: 3px; }
 
 /* ---------------------------------------------------------------- teendők oldalsáv */
 .teendo-sav { position: relative; }
-.teendo { position: sticky; top: 210px; padding: 20px; animation: belep .6s var(--sima) both; }
+.teendo { position: sticky; top: 210px; max-height: calc(100vh - 230px); overflow-y: auto; padding: 20px; animation: belep .6s var(--sima) both; }
 .teendo-cim { font-size: 1.2rem; font-weight: 770; }
 .teendo-csik { height: 8px; border-radius: 99px; background: var(--felulet-2); overflow: hidden; margin: 12px 0 6px; }
 #teendo-csik { height: 100%; width: 0; background: linear-gradient(90deg, #12916b, var(--fo)); border-radius: 99px; transition: width 1s var(--sima); }
@@ -336,13 +336,13 @@ button.teendo-elem:hover { transform: translateX(-3px); border-color: var(--fo);
 .teendo-elem .t-ikon { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; }
 .teendo-elem .t-ikon svg { width: 16px; height: 16px; stroke-width: 2.4; }
 .teendo-elem b { display: block; font-weight: 680; }
-.teendo-elem .kicsi { color: var(--halvany); }
+.teendo-elem .kicsi { color: var(--halvany); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .teendo-elem.hiany .t-ikon { background: var(--piros-hal); color: var(--piros); }
 .teendo-elem.figy .t-ikon { background: var(--sarga-hal); color: var(--sarga); }
 .teendo-elem.kesz { background: #f7faf6; border-style: dashed; }
 .teendo-elem.kesz .t-ikon { background: var(--fo-hal-2); color: var(--fo-sotet); }
 .teendo-elem.kesz b { text-decoration: line-through; text-decoration-color: var(--borosta); color: var(--halvany); }
-.kovetkezo { margin-top: 16px; padding: 14px; border-radius: 14px; background: var(--tinta); color: #fff; }
+.kovetkezo { margin-top: 14px; animation: belep .5s var(--sima) both; padding: 14px; border-radius: 14px; background: var(--tinta); color: #fff; }
 .kovetkezo p { font-size: .82rem; color: #b8f0d6; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; }
 .kovetkezo b { display: block; margin: 4px 0 10px; font-weight: 650; line-height: 1.35; }
 .kovetkezo .gomb { width: 100%; min-height: 46px; background: #fff; color: var(--tinta); }
@@ -448,9 +448,12 @@ dialog::backdrop { background: rgba(20, 33, 27, .38); backdrop-filter: blur(4px)
 @keyframes hull { to { transform: translate(var(--dx, 0), 105vh) rotate(var(--r, 540deg)); opacity: .9; } }
 
 /* ---------------------------------------------------------------- reszponzív */
+.csak-keskeny, .teendo-valto { display: none; }
 @media (max-width: 1100px) {
+  .teendo-valto { display: inline-flex; margin-top: 6px; }
+  .teendo:not(.nyitva) .teendo-lista { display: none; }
   .elrendezes.van-sav { grid-template-columns: minmax(0, 1fr); }
-  .teendo-sav { order: -1; }
+  .teendo-sav { order: 2; }
   .teendo { position: static; }
   .teendo-lista { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 }
@@ -458,8 +461,12 @@ dialog::backdrop { background: rgba(20, 33, 27, .38); backdrop-filter: blur(4px)
   body { font-size: 16px; }
   .wrap { padding: 0 16px; }
   .csak-szeles { display: none; }
+  .csak-keskeny { display: inline; }
+  .marka-nev { white-space: nowrap; font-size: 1rem; }
+  .marka-jel { width: 38px; height: 38px; }
+  .fejlec-gombok { gap: 2px; }
   .marka-al { display: none; }
-  .lepesek-sav { top: 96px; padding-top: 12px; }
+  .lepesek-sav { position: static; padding-top: 14px; }
   .lepesek { gap: 6px; }
   .lepes { flex-direction: column; justify-content: center; gap: 4px; padding: 8px 4px; text-align: center; min-height: 72px; }
   .lepes-cim { font-size: .74rem; }
@@ -473,7 +480,12 @@ dialog::backdrop { background: rgba(20, 33, 27, .38); backdrop-filter: blur(4px)
   .kerdes-kartya { padding: 22px; }
   .figyelmeztetes p { font-size: .8rem; }
   .chip { padding: 6px 12px; font-size: .82rem; }
-  html { scroll-padding-top: 200px; }
+  html { scroll-padding-top: 120px; }
+  .teendo { padding: 16px; }
+}
+
+@media (max-width: 480px) {
+  .marka > span:last-child { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

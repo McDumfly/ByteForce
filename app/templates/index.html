@@ -61,7 +61,7 @@
     </a>
     <div class="fejlec-gombok">
       <button id="adat-chip" class="chip" type="button" aria-haspopup="dialog" aria-controls="adat-panel">
-        <span class="chip-pont" aria-hidden="true"></span><span id="adat-chip-szoveg">Adatvédelem</span>
+        <span class="chip-pont" aria-hidden="true"></span><span id="adat-chip-szoveg" class="csak-szeles">Adatvédelem</span><span class="csak-keskeny">Adatvédelem</span>
       </button>
       <button id="ugyfel-gomb" class="ikon-gomb" type="button" aria-haspopup="dialog" aria-controls="ugyfel-panel" title="Tanácsadói nézet: ügyfelek ezen a gépen">
         <svg aria-hidden="true"><use href="#i-users"/></svg><span class="csak-szeles">Ügyfelek</span>
@@ -73,7 +73,7 @@
   </div>
   <div class="figyelmeztetes" role="note">
     <div class="wrap"><svg aria-hidden="true"><use href="#i-sparkles"/></svg>
-      <p><b>Ez az eszköz mesterséges intelligenciát használ, az eredmény nem szakértői tanácsadás.</b> Minden számot ellenőrizzen, mielőtt továbbküldi.</p></div>
+      <p><b>Ez az eszköz mesterséges intelligenciát használ, az eredmény nem szakértői tanácsadás.</b><span class="csak-szeles"> Minden számot ellenőrizzen, mielőtt továbbküldi.</span></p></div>
   </div>
 </header>
 
@@ -199,8 +199,9 @@
       <h2 id="teendo-cim" class="teendo-cim">Teendők</h2>
       <div class="teendo-csik" aria-hidden="true"><div id="teendo-csik"></div></div>
       <p id="teendo-osszeg" class="kicsi halvany"></p>
+      <div id="kovetkezo" class="kovetkezo" aria-live="polite"></div>
+      <button type="button" id="teendo-valto" class="link-gomb teendo-valto" aria-expanded="false" aria-controls="teendo-lista">Összes teendő</button>
       <ol id="teendo-lista" class="teendo-lista"></ol>
-      <div id="kovetkezo" class="kovetkezo"></div>
     </div>
   </aside>
 </div>

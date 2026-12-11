@@ -215,7 +215,9 @@ function teendok() {
   const e = A.eredmeny;
   if (!e) return [];
   const nyitott = nyitottKerdesek();
-  const hianyMezo = (e.mezok || []).filter((m) => m.allapot === "kerdes");
+  // a nyitott kérdésekhez tartozó mezőket a kérdés-tétel már lefedi – ne számoljuk kétszer
+  const kerdesMezok = new Set(nyitott.flatMap((k) => k.mezok || []));
+  const hianyMezo = (e.mezok || []).filter((m) => m.allapot === "kerdes" && !kerdesMezok.has(m.id));
   const figy = (e.anomaliak || []).length + mezoDb("figyelmeztetes");
   const t = [];
   t.push({ kesz: true, cim: "Dokumentumok feltöltve", al: `${(e.dokumentumok || []).length} fájl feldolgozva`, ikon: "folder", lepes: 1 });
@@ -223,7 +225,7 @@ function teendok() {
     ? { kesz: false, tipus: "hiany", cim: `${nyitott.length} kérdés vár válaszra`, al: "Kb. 10 másodperc kérdésenként", ikon: "help", tennivalo: "Válaszolok a kérdésekre", akcio: () => { ugras(2); kerdesUgras(nyitott[0].id); } }
     : { kesz: true, cim: "Kérdések megválaszolva", ikon: "help", lepes: 2 });
   if (hianyMezo.length) {
-    t.push({ kesz: false, tipus: "hiany", cim: `${hianyMezo.length} adat hiányzik a jelentésből`, al: hianyMezo.slice(0, 3).map((m) => m.megnevezes).join(", ") + (hianyMezo.length > 3 ? "…" : ""), ikon: "alert",
+    t.push({ kesz: false, tipus: "hiany", cim: `${hianyMezo.length} adat hiányzik a jelentésből`, al: hianyMezo.slice(0, 2).map((m) => m.megnevezes).join(", ") + (hianyMezo.length > 2 ? "…" : ""), ikon: "alert",
       tennivalo: "Megmutatom, hol hiányzik", akcio: () => { A.szuro = "kerdes"; ugras(3); setTimeout(() => villantat($(`#sor-${hianyMezo[0].id}`)), 350); } });
   }
   if (figy) {
@@ -599,7 +601,7 @@ function reszletNyit(id) {
         <h3>${ikon("help")}Ezt Öntől kérdezzük</h3><p style="font-weight:650;margin-bottom:12px">${esc(kerdes.kerdes)}</p>
         ${kerdes.tipus === "igen_nem"
           ? `<div class="igen-nem-sor" style="margin-top:0"><button type="button" class="valasz igen" data-rv="igen" aria-pressed="false"><span class="valasz-jel">${ikon("check")}</span>Igen</button><button type="button" class="valasz nem" data-rv="nem" aria-pressed="false"><span class="valasz-jel">${ikon("x")}</span>Nem</button></div>`
-          : `<div class="szam-mezo" style="margin-top:0"><label class="sr-only" for="rv-szam">${esc(kerdes.kerdes)}</label><input id="rv-szam" class="bemenet" inputmode="decimal" autocomplete="off" placeholder="pl. 0"><span class="mertekegyseg">${esc(kerdes.mertekegyseg || "")}</span><button type="button" class="gomb gomb-fo gomb-kicsi" id="rv-ok">Mentés</button></div>`}</div>` : ""}
+          : `<div class="szam-mezo" style="margin-top:0"><label class="sr-only" for="rv-szam">${esc(kerdes.kerdes)}</label><input id="rv-szam" class="bemenet" data-szam="${esc(kerdes.id)}" inputmode="decimal" autocomplete="off" placeholder="pl. 0"><span class="mertekegyseg">${esc(kerdes.mertekegyseg || "")}</span><button type="button" class="gomb gomb-fo gomb-kicsi" id="rv-ok">Mentés</button></div>`}</div>` : ""}
     <div class="blokk"><h3>${ikon("chart")}Hogyan számoltuk?</h3><p class="keplet">${esc(m.keplet || "–")}</p>
       ${pontos ? `<p class="sugo" style="margin-top:8px">Pontos érték: ${esc(pontos)} ${esc(m.tipus === "logikai" ? "" : m.mertekegyseg)}</p>` : ""}</div>
     <div class="blokk"><h3>${ikon("file")}Melyik dokumentumból? (${forr.length})</h3>
@@ -616,7 +618,11 @@ function reszletNyit(id) {
         ${m.kezi ? `<button type="button" id="j-vissza" class="gomb gomb-szellem gomb-kicsi">${ikon("refresh")}Eredeti visszaállítása</button>` : ""}</div></form>`;
   $$("[data-rv]", d).forEach((b) => b.addEventListener("click", async () => { A.valaszok[kerdes.id] = b.dataset.rv === "igen"; await valaszMentes(m.id); }));
   const rvOk = $("#rv-ok", d);
-  if (rvOk) rvOk.addEventListener("click", async () => { szamValasz(Object.assign($("#rv-szam", d), { dataset: { szam: kerdes.id } })); if (kerdes.id in A.valaszok) await valaszMentes(m.id); else toast("Írjon be egy számot.", "hiba"); });
+  if (rvOk) {
+    const ment = async () => { szamValasz($("#rv-szam", d)); if (kerdes.id in A.valaszok) await valaszMentes(m.id); else { toast("Írjon be egy számot.", "hiba"); $("#rv-szam", d).focus(); } };
+    rvOk.addEventListener("click", ment);
+    $("#rv-szam", d).addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); ment(); } });
+  }
   $("#javito", d).addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const f = ev.target;
@@ -943,6 +949,11 @@ async function indul() {
   $("#kerdes-vissza").addEventListener("click", () => { if (A.kerdesIdx > 0) { A.kerdesIdx--; rajzolKerdesek("anim-vissza"); } });
   $("#nezet-valto").addEventListener("click", () => { $$("#kerdesek [data-szam]").forEach(szamValasz); A.listaNezet = !A.listaNezet; rajzolKerdesek(); });
   $("#adat-chip").addEventListener("click", adatPanel);
+  $("#teendo-valto").addEventListener("click", () => {
+    const ny = $(".teendo").classList.toggle("nyitva");
+    $("#teendo-valto").setAttribute("aria-expanded", String(ny));
+    $("#teendo-valto").textContent = ny ? "Lista elrejtése" : "Összes teendő";
+  });
   $("#ugyfel-gomb").addEventListener("click", ugyfelPanel);
   $("#kalauz-gomb").addEventListener("click", kalauzNyit);
   $("#kalauz").addEventListener("close", () => { tarol("esg_kalauz", "1"); if (!$$("dialog[open]").length) document.body.classList.remove("zarva"); });

@@ -15,6 +15,7 @@ tárolnak (ha elromlik: a worktree `.git` fájljába és a fő repo
 - `esg-kkv/` – `main` ág (tiszta, követi `origin/main`-t)
 - `esg-kkv-adatvedelem/` – adatvédelmi TMA (ez a worktree most az `adatvedelem-wip` ágon áll)
 - `esg-kkv-bonusz/` – `bonusz-funkciok` ág (plusz egy nem commitolt `app/static/bonusz.js`)
+- `esg-kkv-ui/` – `ui-redesign` ág: az új felület (index.html, app.css, app.js; varázsló, Teendők-sáv, animációk, WCAG 2.2 AA) a bonusz-wip és adatvedelem-wip ágakkal beolvasztva
 - `mkik-kit/` – a hackathon-**sablon**, nem része ennek a repónak (nincs benne git)
 
 ## Ágak (`origin: https://github.com/McDumfly/esg-kkv.git`)
