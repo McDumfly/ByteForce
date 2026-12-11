@@ -57,6 +57,16 @@ function megerosit({ cim, szoveg, igen = "Igen", nem = "Mégse", veszely = false
   return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue === "igen"), { once: true }));
 }
 
+// dokumentum-hivatkozás: „villamos_energia: 5. hó” → „Villanyszámla: 5. hó”, útvonalból csak a fájlnév
+const TIPUS_NEV = { villamos_energia: "villanyszámla", foldgaz: "gázszámla", tavho: "távhőszámla", viz: "vízszámla", uzemanyag: "üzemanyag-kivonat", pb_gaz: "PB-gáz", hulladek: "hulladék", flotta: "flotta", hr: "bérszámfejtés", baleset: "baleseti nyilvántartás", napelem: "napelem" };
+function emberiDok(d) {
+  if (!d) return "";
+  let s = String(d);
+  const m = s.match(/^([a-z_]+):\s*(.*)$/);
+  if (m && TIPUS_NEV[m[1]]) return `${TIPUS_NEV[m[1]][0].toUpperCase() + TIPUS_NEV[m[1]].slice(1)}: ${m[2]}`;
+  return s.split("/").pop(); // a fájlnév marad: a felhasználó ez alapján találja meg a saját mappájában
+}
+
 // ---------------------------------------------------------------- töltő
 let toltIdo = null;
 function toltBe(cim, lepesek = []) {
@@ -336,7 +346,7 @@ function rajz3() {
   let html = "";
   if ((A.szuro === "mind" || A.szuro === "figy") && an.length) {
     html += `<section class="tema"><div class="tema-fej"><h2>Nézze meg</h2>${atnezve() ? `<span>Átnézve</span>` : `<button type="button" class="szoveg-gomb" id="atneztem">Átnéztem</button>`}</div>
-      <ul class="lista">${an.map((a) => `<li><div class="sor-statikus"><span class="pont-jel p-sarga"></span><span class="sor-fo"><b>${esc(a.leiras)}</b>${a.dokumentum ? `<span class="halk">${esc(a.dokumentum)}</span>` : ""}</span></div></li>`).join("")}</ul></section>`;
+      <ul class="lista">${an.map((a) => `<li><div class="sor-statikus"><span class="pont-jel p-sarga"></span><span class="sor-fo"><b>${esc(a.leiras)}</b>${a.dokumentum ? `<span class="halk">${esc(emberiDok(a.dokumentum))}</span>` : ""}</span></div></li>`).join("")}</ul></section>`;
   }
   const lathato = (m) => A.szuro === "mind" || (A.szuro === "figy" ? m.allapot === "figyelmeztetes" : m.allapot === A.szuro);
   (A.meta?.temak || []).forEach((tm, ti) => {
@@ -354,7 +364,7 @@ function rajz3() {
   const dok = e.dokumentumok || [];
   $("#dok-db").textContent = dok.length;
   const MOD = { json: "cégadatok", pdf_szoveg: "PDF", ocr: "szövegfelismerés", "ocr+ai": "szövegfelismerés + AI", llm: "AI", excel: "Excel" };
-  $("#doklista").innerHTML = dok.map((d) => `<li><div class="sor-statikus"><span class="sor-fo">${esc(d.dokumentum.split("/").pop())}</span><span class="halk">${esc(MOD[d.feldolgozas] || d.feldolgozas || "")}</span></div></li>`).join("");
+  $("#doklista").innerHTML = dok.map((d) => `<li><div class="sor-statikus"><span class="sor-fo">${esc(emberiDok(d.dokumentum))}</span><span class="halk">${esc(MOD[d.feldolgozas] || d.feldolgozas || "")}</span></div></li>`).join("");
 }
 function sorHtml(m) {
   const sz = ertekSzoveg(m), [p] = ALL[m.allapot] || ALL.ok;
@@ -381,7 +391,7 @@ function reszlet(id) {
       ${m.megjegyzes ? `<div class="figy"><span class="pont-jel"></span><span>${esc(m.megjegyzes)}</span></div>` : ""}</div>
     ${potlas}
     <div class="blokk"><h3>Hogyan számoltuk</h3><p class="keplet">${esc(m.keplet || "–")}</p></div>
-    <div class="blokk"><h3>Forrás · ${forr.length} dokumentum</h3>${forr.length ? `<ul class="lista lista-kicsi">${forr.map((f) => `<li><div class="sor-statikus"><span class="sor-fo">${esc(String(f.dokumentum).split("/").pop())}${f.reszlet ? `<span class="forras-reszlet">${esc(f.reszlet)}</span>` : ""}</span>${f.ertek != null && f.ertek !== "" ? `<span class="halk">${esc(typeof f.ertek === "number" ? huSzam(f.ertek, 3).replace(/,?0+$/, "") : f.ertek)} ${esc(f.egyseg || "")}</span>` : ""}</div></li>`).join("")}</ul>` : `<p class="halk">Nincs dokumentum – ezt Öntől kérjük.</p>`}</div>
+    <div class="blokk"><h3>Forrás · ${forr.length} dokumentum</h3>${forr.length ? `<ul class="lista lista-kicsi">${forr.map((f) => `<li><div class="sor-statikus"><span class="sor-fo">${esc(emberiDok(f.dokumentum))}${f.reszlet ? `<span class="forras-reszlet">${esc(f.reszlet)}</span>` : ""}</span>${f.ertek != null && f.ertek !== "" ? `<span class="halk">${esc(typeof f.ertek === "number" ? huSzam(f.ertek, 3).replace(/,?0+$/, "") : f.ertek)} ${esc(f.egyseg || "")}</span>` : ""}</div></li>`).join("")}</ul>` : `<p class="halk">Nincs dokumentum – ezt Öntől kérjük.</p>`}</div>
     <details class="lenyilo"><summary>Javítás kézzel</summary>
       <form id="javito" class="urlap" style="margin-top:8px">
         <label for="j-ertek">Helyes érték</label>
@@ -588,6 +598,7 @@ function kalauzZar() { tarol("esg_kalauz", "1"); $("#kalauz").close(); }
 function frissit() { adatChip(); lepesSav(); if (A.eredmeny && A.eredmeny._demo) toast("DEMÓ-üzem: a számítási motor nincs bekötve.", true); }
 async function indul() {
   dialogusok(); fogalmak(); feltoltesBeallit();
+  const fej = $(".fej"); addEventListener("scroll", () => fej.classList.toggle("gorgetve", scrollY > 4), { passive: true });
   $$("#lepesek .lepes").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.lepes))));
   $$("[data-ugras]").forEach((b) => b.addEventListener("click", () => ugras(Number(b.dataset.ugras))));
   $("#valasz-gomb").addEventListener("click", valaszokKuld);

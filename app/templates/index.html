@@ -3,15 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
-<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f5f5f7">
+<meta name="color-scheme" content="light">
 <title>ESG-asszisztens KKV-knak</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%23000'/%3E%3Ctext x='16' y='21' font-family='-apple-system,Helvetica' font-size='13' font-weight='700' fill='%23fff' text-anchor='middle'%3Eesg%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg viewBox='0 0 32 32' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='32' height='32' rx='8' fill='%230b7a4b'/%3E%3Ctext x='16' y='21' font-family='-apple-system,Helvetica' font-size='13' font-weight='700' fill='%23fff' text-anchor='middle'%3Eesg%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
+    <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M6 18c0-7 4.5-11.5 13-12-.5 8.5-5 13-12 13"/><path d="M6 18c2.5-4 5-6 8-7.5"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
@@ -28,7 +29,7 @@
 
 <header class="fej">
   <div class="fej-sor">
-    <a class="logo" href="/" aria-label="ESG-asszisztens, kezdőlap">esg<span>asszisztens</span></a>
+    <a class="logo" href="/" aria-label="ESG-asszisztens, kezdőlap"><i class="logo-jel" aria-hidden="true"><svg><use href="#i-leaf"/></svg></i>esg<span>asszisztens</span></a>
     <div class="fej-jobb">
       <button id="adat-chip" class="pill" type="button" aria-haspopup="dialog"><span class="pont" aria-hidden="true"></span><span id="adat-chip-szoveg">Helyben</span></button>
       <button id="ugyfel-gomb" class="kor-gomb" type="button" aria-label="Ügyfelek ezen a gépen"><svg aria-hidden="true"><use href="#i-people"/></svg></button>
@@ -58,7 +59,7 @@
       <p class="ejto-cim">Húzza ide a mappát</p>
       <p class="halk">PDF, kép, Excel vagy ZIP · titkosítva, a gépén marad</p>
       <div class="gombsor">
-        <label class="gomb gomb-fo">Mappa kiválasztása<input id="mappa-input" class="rejtett" type="file" webkitdirectory directory multiple></label>
+        <label class="gomb gomb-fo">Mappa<span class="csak-szeles">&nbsp;kiválasztása</span><input id="mappa-input" class="rejtett" type="file" webkitdirectory directory multiple></label>
         <label class="gomb">Fájlok<input id="fajl-input" class="rejtett" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.xlsx,.xls,.csv,.json,.zip"></label>
       </div>
     </div>
