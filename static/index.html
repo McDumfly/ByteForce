@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>ESG Iránytű · Vállalati áttekintés</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ugrás a tartalomra</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="#main">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        ESG Iránytű
+      </a>
+      <span class="privacy"><span aria-hidden="true"></span> Helyi feldolgozás</span>
+    </div>
+  </header>
+
+  <main class="shell" id="main">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Vállalati ESG-áttekintés</h1>
+        <p>Olvassa be a versenycsomagot, ellenőrizze a mutatókat, és készítse el a leadható JSON-t.</p>
+      </div>
+    </section>
+
+    <section class="card import-card" aria-labelledby="import-title">
+      <h2 id="import-title">Adatcsomag</h2>
+      <form class="import-controls" id="import-form">
+        <div class="file-control">
+          <span class="control-label" id="file-label">Versenycsomag</span>
+          <div class="file-picker">
+            <button type="button" class="button button-outline" id="pick-file" aria-describedby="file-name">ZIP kiválasztása</button>
+            <span class="file-name" id="file-name">Válasszon egy ZIP-fájlt</span>
+            <input id="archive-file" type="file" accept=".zip,application/zip,application/x-zip-compressed" aria-labelledby="file-label" hidden>
+          </div>
+        </div>
+        <div class="company-control">
+          <label for="company-select">Vállalat</label>
+          <select id="company-select" disabled>
+            <option value="">Válasszon adatcsomagot</option>
+          </select>
+        </div>
+        <button type="submit" class="button button-primary" id="process-button" disabled>Feldolgozás</button>
+      </form>
+      <p class="form-message" id="import-status" role="status" hidden></p>
+      <p class="form-message form-error" id="import-error" role="alert" hidden></p>
+    </section>
+
+    <section class="card empty-state" id="empty-state" aria-labelledby="empty-title">
+      <span class="empty-icon" aria-hidden="true"><i></i><i></i><i></i></span>
+      <div>
+        <h2 id="empty-title">Itt jelennek meg a vállalati mutatók</h2>
+        <p>A kiválasztott vállalat dokumentumait az alkalmazás ezen a gépen dolgozza fel.</p>
+      </div>
+    </section>
+
+    <div class="results" id="results" hidden>
+      <section class="report-header" id="overview" aria-labelledby="company-title">
+        <div>
+          <p class="report-period" id="report-period"></p>
+          <h2 id="company-title"></h2>
+        </div>
+        <div class="report-actions">
+          <button type="button" class="button button-primary" id="export-button" aria-describedby="export-note" disabled>JSON letöltése</button>
+          <p id="export-note" class="export-note"></p>
+        </div>
+      </section>
+
+      <section aria-label="Kiemelt ESG-mutatók" class="metric-cards" id="metric-cards"></section>
+
+      <div class="report-grid">
+        <section class="card validation-card" aria-labelledby="validation-title">
+          <h2 id="validation-title">Kimenet ellenőrzése</h2>
+          <dl class="checks">
+            <div class="check coverage-check">
+              <dt>Kitöltött mezők</dt>
+              <dd id="coverage-number"></dd>
+              <progress id="coverage-progress" aria-label="Kitöltött mezők aránya" value="0" max="1"></progress>
+            </div>
+            <div class="check">
+              <dt>Formátum</dt>
+              <dd id="validation-status"></dd>
+            </div>
+            <div class="check">
+              <dt>Minta-összevetés</dt>
+              <dd id="verification-status"></dd>
+            </div>
+          </dl>
+          <ul class="feedback-list" id="validation-errors" hidden></ul>
+        </section>
+
+        <section class="card notices-card" aria-labelledby="notices-title">
+          <h2 id="notices-title">Jelzések <span class="count-pill" id="notices-count"></span></h2>
+          <div id="notices-content"></div>
+        </section>
+      </div>
+
+      <section class="card answers-card" id="answers-panel" aria-labelledby="answers-title" hidden>
+        <div class="section-header">
+          <div>
+            <h2 id="answers-title">Hiánypótlás</h2>
+            <p id="answers-status" role="status"></p>
+          </div>
+        </div>
+        <form id="answers-form">
+          <div class="answers-grid" id="answers-list"></div>
+          <button type="submit" class="button button-outline" id="answers-button">Válaszok alkalmazása</button>
+        </form>
+      </section>
+
+      <section class="card table-card" aria-labelledby="metrics-title">
+        <div class="section-header table-heading">
+          <div>
+            <h2 id="metrics-title">Minden adatpont</h2>
+            <p id="table-count" role="status"></p>
+          </div>
+          <div class="table-filters">
+            <label>
+              <span class="visually-hidden">Keresés a mezők között</span>
+              <input type="search" id="field-search" placeholder="Keresés név vagy kód alapján">
+            </label>
+            <label>
+              <span class="visually-hidden">Szűrés állapot szerint</span>
+              <select id="field-filter">
+                <option value="all">Minden állapot</option>
+                <option value="missing">Hiányzik</option>
+                <option value="mismatch">Eltér a mintától</option>
+                <option value="available">Kitöltve</option>
+              </select>
+            </label>
+          </div>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" aria-label="ESG-adatpontok táblázata">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Mező</th>
+                <th scope="col" class="value-column">Érték</th>
+                <th scope="col">Állapot</th>
+                <th scope="col">Forrás és számítás</th>
+              </tr>
+            </thead>
+            <tbody id="metrics-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="shell footer">
+    <p>MI-vel támogatott feldolgozás. A kimenet nem minősül szakértői tanácsadásnak.</p>
+  </footer>
+</body>
+</html>
