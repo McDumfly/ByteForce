@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime
 from typing import Any
 
@@ -15,13 +16,21 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from . import config, dokumentumok, kimenet, motor, munkamenet
+from esg import llm
+
+from . import biztonsag, config, dokumentumok, kimenet, motor, munkamenet
 from .munkamenet import HibasKeres
 
 log = logging.getLogger("esg.app")
 app = FastAPI(title="ESG-asszisztens KKV-knak", version="1.0")
 app.mount("/static", StaticFiles(directory=config.APP_DIR / "static"), name="static")
 sablonok = Jinja2Templates(directory=config.APP_DIR / "templates")
+app.add_middleware(biztonsag.Biztonsag)
+
+
+@app.on_event("startup")
+def _takarito():
+    biztonsag.takarito_inditasa(munkamenet.lejart_torlese)
 
 MAX_FELTOLTES = 200 * 1024 * 1024  # 200 MB összesen
 
@@ -53,6 +62,7 @@ def meta():
         "temak": [{"elotag": e, "nev": n, "vsme": b} for e, n, b in kimenet.TEMAK],
         "fogalmak": kimenet.FOGALMAK,
         "ai": config.ai_beallitas(),
+        "megorzes_ora": float(os.environ.get("ESG_MEGORZES_ORA", "24")),
         "kerdoiv_sablon": config.kerdoiv_sablon_utvonal().name,
     }
 
@@ -103,7 +113,11 @@ class FelulbiralasKeres(BaseModel):
 
 def _futtat(sid: str) -> dict:
     a = munkamenet.allapot(sid)
-    eredmeny = motor.futtat(str(munkamenet.ceg_mappa(sid)), a.get("valaszok") or {})
+    # AI csak a felhasználó kifejezett hozzájárulásával; munkamenetenkénti (titkosított) gyorsítótár és napló
+    ai = llm.AIKornyezet(cache_dir=munkamenet.ai_cache_mappa(sid))
+    with munkamenet.feldolgozo_mappa(sid) as mappa:  # privát ideiglenes mappa, a futás után azonnal törlődik
+        eredmeny = motor.futtat(str(mappa), a.get("valaszok") or {}, use_llm=bool(a.get("ai_hozzajarulas")), ai=ai)
+    a["adatkezelesi_naplo"] = (a.get("adatkezelesi_naplo") or []) + ai.naplo
     a["eredmeny"] = eredmeny
     munkamenet.allapot_ment(sid, a)
     return _valasz(sid, a)
@@ -120,6 +134,8 @@ def _valasz(sid: str, a: dict) -> dict:
     e["sid"] = sid
     e["kerdoiv"] = kimenet.kitoltott_kerdoiv(e)
     e["ai_beallitas"] = config.ai_beallitas()
+    e["ai_hozzajarulas"] = a.get("ai_hozzajarulas")
+    e["adatkezelesi_naplo"] = a.get("adatkezelesi_naplo") or []
     return e
 
 
@@ -157,6 +173,48 @@ def felulbiralas(k: FelulbiralasKeres):
                       "ido": datetime.now().isoformat(timespec="minutes")}
     munkamenet.allapot_ment(k.sid, a)
     return _valasz(k.sid, a)
+
+
+class HozzajarulasKeres(BaseModel):
+    sid: str
+    engedely: bool
+
+
+@app.post("/api/ai-hozzajarulas")
+def ai_hozzajarulas(k: HozzajarulasKeres):
+    """Az AI-kiolvasás engedélyezése / visszavonása – időbélyeggel rögzítve a munkamenetben."""
+    a = munkamenet.allapot(k.sid)
+    b = config.ai_beallitas()
+    if k.engedely:
+        if b["szolgaltato"] == "nincs":
+            raise HibasKeres("Nincs beállított AI-szolgáltató (LLM_BASE_URL, LLM_MODEL) – csak helyi szövegfelismerés érhető el.")
+        a["ai_hozzajarulas"] = {"ido": datetime.now().isoformat(timespec="seconds"), "host": b.get("host"),
+                                "modell": b.get("modell"), "szolgaltato": b["szolgaltato"],
+                                "mi": "csak a helyben ki nem olvasható szkennelt oldalak képe, a személyes/cégazonosító adatok kitakarásával"}
+    else:
+        a["ai_hozzajarulas"] = None
+    a.setdefault("adatkezelesi_naplo", []).append({
+        "ido": datetime.now().isoformat(timespec="seconds"), "host": b.get("host", ""), "modell": b.get("modell", ""),
+        "dokumentum": "", "mi": "hozzájárulás megadva" if k.engedely else "hozzájárulás visszavonva",
+        "bajt": 0, "sha256": [], "kuldve": False, "megjegyzes": ""})
+    munkamenet.allapot_ment(k.sid, a)
+    return {"ai_hozzajarulas": a["ai_hozzajarulas"], "adatkezelesi_naplo": a["adatkezelesi_naplo"]}
+
+
+@app.get("/api/naplo")
+def naplo(sid: str):
+    a = munkamenet.allapot(sid)
+    return {"ai_hozzajarulas": a.get("ai_hozzajarulas"), "adatkezelesi_naplo": a.get("adatkezelesi_naplo") or []}
+
+
+class TorlesKeres(BaseModel):
+    sid: str
+
+
+@app.post("/api/torles")
+def torles(k: TorlesKeres):
+    """Adataim végleges törlése: feltöltött fájlok, állapot, AI-gyorsítótár, napló."""
+    return {"torolve": munkamenet.torol(k.sid)}
 
 
 @app.get("/api/eredmeny")

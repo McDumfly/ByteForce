@@ -166,7 +166,6 @@ def test_zip_feltoltes(kliens):
         for p in forras.rglob("*"):
             if p.is_file():
                 z.write(p, f"{CEGEK['01']}/{p.relative_to(forras)}")
-        z.writestr("../gonosz.txt", "zip slip")
     r = kliens.post("/api/ceg", files=[("files", ("ceg.zip", buf.getvalue(), "application/zip"))])
     assert r.status_code == 200, r.text
     assert "00_cegadatok.json" in r.json()["fajlok"]

@@ -27,11 +27,11 @@ def _valodi_motor():
     return getattr(mod, "run", None)
 
 
-def futtat(ceg_mappa: str, valaszok: dict | None = None) -> dict:
+def futtat(ceg_mappa: str, valaszok: dict | None = None, use_llm: bool = False, ai=None) -> dict:
     run = _valodi_motor()
     if run is None:
         return demo_eredmeny(ceg_mappa, valaszok or {})
-    return run(ceg_mappa, valaszok or {})
+    return run(ceg_mappa, valaszok or {}, use_llm=use_llm, ai=ai)
 
 
 # --------------------------------------------------------------------------
