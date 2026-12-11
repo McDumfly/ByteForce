@@ -664,7 +664,13 @@ function rajzElteresFigyelmeztetes() {
   $("#elt-atnezve").addEventListener("click", () => { tarol(`esg_elteres_atnezve_${A.sid}`, String(db)); rajz4(); lepesSav(); toast("Rendben, az eltéréseket átnézte."); });
 }
 const LET_FO = [["pdf", "/api/export/pdf", "Fenntarthatósági jelentés", "PDF · VSME", true], ["kerdoiv", "/api/export/kerdoiv?formatum=pdf", "Kitöltött beszállítói kérdőív", "PDF", true], ["kerdoiv-xlsx", "/api/export/kerdoiv?formatum=xlsx", "Kérdőív táblázatban", "Excel"]];
-const LET_GEP = [["json", "/api/export/json", "MKIK-ESG-2026", "JSON · a beadandó formátum"], ["csv", "/api/export/csv", "MKIK-ESG-2026", "CSV"], ["vsme", "/api/export/vsme_xlsx", "EFRAG VSME-sablon", "Excel · egyszerűsített"], ["xbrl", "/api/export/xbrl", "xBRL", "JSON · egyszerűsített"]];
+const LET_GEP = [
+  ["json", "/api/export/json", "MKIK-ESG-2026", "JSON · a beadandó formátum"],
+  ["csv", "/api/export/csv", "MKIK-ESG-2026", "CSV"],
+  ["vsme-efrag", "/api/export/vsme_efrag", "EFRAG VS Excel 2.0.1", "Előkitöltött hivatalos sablon"],
+  ["vsme", "/api/export/vsme_xlsx", "EFRAG VSME-sablon", "Excel · egyszerűsített"],
+  ["xbrl", "/api/export/xbrl", "xBRL", "JSON · egyszerűsített"],
+];
 function rajz4() {
   const e = A.eredmeny, j = e.jovahagyas, h = mezoDb("kerdes");
   $("#jovahagyas").innerHTML = j
