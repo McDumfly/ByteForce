@@ -4,7 +4,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 
 # Helyi OCR (magyar nyelvi csomaggal) és PDF-eszközök – a szkennelt számlák a gépen maradnak
 RUN apt-get update \
- && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-hun poppler-utils \
+ && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-hun tesseract-ocr-eng poppler-utils \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /srv
